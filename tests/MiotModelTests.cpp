@@ -97,9 +97,6 @@ int main() {
     assert(property(c701Pro, "night-shot")->options[0].label == std::string_view("On"));
     assert(property(c701Pro, "recording-mode")->options[0].label == std::string_view("Off"));
     assert(cameraActions("xiaomi.camera.083ae2").empty());
-    assert(cameraProperties("xiaomi.camera.unverified").empty());
-    assert(cameraActions("xiaomi.camera.unverified").empty());
-    return 0;
 
     {
         // The 2K Pro PTZ has its own table: night vision counts 0 as on, the
@@ -115,4 +112,8 @@ int main() {
         assert(property(pro, "hl-get-location") == nullptr);
         assert(action(cameraActions("chuangmi.camera.021a04"), "sd-format") != nullptr);
     }
+
+    assert(cameraProperties("xiaomi.camera.unverified").empty());
+    assert(cameraActions("xiaomi.camera.unverified").empty());
+    return 0;
 }
