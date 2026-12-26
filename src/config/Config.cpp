@@ -188,11 +188,12 @@ SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
         // Legacy TUTK, measured on firmware 3.5.8_0188: the MISS playback JSON
         // as IOCtrl 0xF001, 4x plays, offset seeks once the bridge has found
         // the clip's real start, and leaving is starting live media again.
-        // The bridge has no event index for it.
+        // Its event kinds come from the cloud's alarm event list.
         quirks.transport.clear();
         quirks.autoSwitchToLive = false;
         quirks.seeksInClip = true;
         quirks.resumeLiveOnStop = true;
+        quirks.eventKinds = true;
         quirks.fastSpeeds = true;
         return quirks;
     }

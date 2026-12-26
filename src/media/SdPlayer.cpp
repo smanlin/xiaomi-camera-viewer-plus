@@ -709,8 +709,18 @@ void SdPlayer::loadCatalogue() {
 }
 
 void SdPlayer::loadEventDay(const std::string& day) {
-    const Json answer = Bridge::instance().streamCommand(
-        stream(), {{"method", "recordings.events"}, {"day", day}});
+    // A legacy v1 has no event index the bridge can read; its alarm events
+    // come from the cloud instead, which holds what the alarm uploaded.
+    const Json answer =
+        isMijiaV1(camera_.model)
+            ? Bridge::instance().call("camera.events", Json{
+                                                           {"user_id", account_.userId},
+                                                           {"did", camera_.did},
+                                                           {"model", camera_.model},
+                                                           {"day", day},
+                                                       })
+            : Bridge::instance().streamCommand(stream(),
+                                               {{"method", "recordings.events"}, {"day", day}});
     if (!responseOk(answer)) {
         // Not worth an error on screen: the clips still play, and the plain
         // event mark from the recording index is still shown.

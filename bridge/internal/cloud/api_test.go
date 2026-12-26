@@ -77,3 +77,17 @@ func TestGetBaseURLTaiwan(t *testing.T) {
 		t.Fatalf("Taiwan API URL = %q", got)
 	}
 }
+
+func TestBusinessBaseURL(t *testing.T) {
+	cases := map[string]string{
+		"tw": "https://sg.business.smartcamera.api.io.mi.com",
+		"de": "https://de.business.smartcamera.api.io.mi.com",
+		"cn": "https://business.smartcamera.api.io.mi.com",
+		"":   "https://business.smartcamera.api.io.mi.com",
+	}
+	for region, want := range cases {
+		if got := businessBaseURL(region); got != want {
+			t.Errorf("businessBaseURL(%q) = %q, want %q", region, got, want)
+		}
+	}
+}
