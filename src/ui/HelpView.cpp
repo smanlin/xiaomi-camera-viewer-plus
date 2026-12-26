@@ -493,7 +493,7 @@ void drawAbout() {
     ImGui::Text(i18n::tr("Commit %s"), XV_GIT_COMMIT);
     ImGui::TextColored(theme::kMuted, "Bridge %s", Bridge::instance().version().c_str());
     ImGui::TextColored(theme::kMuted, "Dear ImGui %s", ImGui::GetVersion());
-    ImGui::TextLinkOpenURL("GitHub project", "https://github.com/lubos-hnanicek/xiaomi-camera-viewer");
+    ImGui::TextLinkOpenURL("GitHub project", "https://github.com/smanlin/xiaomi-camera-viewer-plus");
     ImGui::Dummy(ImVec2(0, 10));
 
     paragraph("A native Windows viewer for Xiaomi CW400 and CW500 cameras, with provisional "
@@ -519,8 +519,18 @@ void drawAbout() {
               "MIT license. This project would not exist without that reverse-engineering work. "
               "THIRD-PARTY-NOTICES.md beside the executable lists every dependency and its "
               "license.");
+    paragraph("Based on Xiaomi Camera Viewer (lubos-hnanicek) and its Taiwan bilingual edition "
+              "(SolorTian), both under the MIT license.");
 
     ImGui::TextLinkOpenURL("go2rtc", "https://github.com/AlexxIT/go2rtc");
+    ImGui::SameLine();
+    ImGui::TextColored(theme::kMuted, "|");
+    ImGui::SameLine();
+    ImGui::TextLinkOpenURL("Xiaomi Camera Viewer", "https://github.com/lubos-hnanicek/xiaomi-camera-viewer");
+    ImGui::SameLine();
+    ImGui::TextColored(theme::kMuted, "|");
+    ImGui::SameLine();
+    ImGui::TextLinkOpenURL("Taiwan edition", "https://github.com/SolorTian/xiaomi-camera-viewer-tw");
     ImGui::SameLine();
     ImGui::TextColored(theme::kMuted, "|");
     ImGui::SameLine();
