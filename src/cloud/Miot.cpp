@@ -600,9 +600,127 @@ const std::vector<MiotProperty> kC701ProProperties = {
       {8, "Uninitialized"}, {9, "Low space"}, {10, "Invalid files"}, {11, "Incompatible"}}},
 };
 
+// mijia.camera.v1 on pre-MISS firmware has no MIoT properties at all. Mi Home's
+// plugin (1000205) drives it with miio get_prop and set_* calls instead, which
+// go through the cloud's /home/rpc/<did>. The table gives each miio property a
+// made-up siid/piid so the settings view can treat it like any other; the
+// mapping below turns them into miio names and values. Local build only.
+bool isMijiaV1(const std::string& model) {
+    return model == "mijia.camera.v1";
+}
+
+const std::vector<MiotProperty> kMijiaV1Properties = {
+    {"on", "Camera on", "Image", 2, 1, MiotType::Bool, true},
+    {"image-rollover", "Flip image", "Image", 2, 2, MiotType::Enum, true, 0, 0, 1,
+     {{0, "Normal"}, {180, "Upside down"}}},
+    {"night-shot", "Night vision", "Image", 2, 3, MiotType::Enum, true, 0, 0, 1,
+     {{0, "Auto"}, {1, "Off"}, {2, "On"}}},
+    {"time-watermark", "Timestamp overlay", "Image", 2, 4, MiotType::Bool, true},
+    {"wdr-mode", "Wide dynamic range", "Image", 2, 5, MiotType::Bool, true},
+    {"indicator-light", "Status LED", "Lights and sound", 3, 1, MiotType::Bool, true},
+    {"recording-mode", "Recording mode", "Recording", 2, 7, MiotType::Enum, true, 0, 0, 1,
+     {{0, "Continuous"}, {1, "On motion"}, {2, "Off"}}},
+    {"sd-status", "SD card status", "Recording", 4, 1, MiotType::Enum, false, 0, 0, 1,
+     {{0, "Ready"}, {1, "Not inserted"}, {2, "Full"}, {3, "Damaged"},
+      {4, "Formatting"}, {5, "Ejected"}}},
+};
+
+const std::vector<MiotAction> kMijiaV1Actions = {
+    {"restart-device", "Restart camera", "Maintenance", 2, 2, true,
+     "The camera will be offline for around a minute."},
+};
+
+enum class MiioKind {
+    OnOff,  // "on" / "off" <-> true / false
+    Flip,   // "on" / "off" <-> 180 / 0
+    Number, // "0" <-> 0, written as a number
+    Record, // "off" continuous, "on" on motion, "stop" off <-> 0 / 1 / 2
+};
+
+struct MiioProperty {
+    int siid;
+    int piid;
+    const char* name;
+    const char* setter;
+    MiioKind kind;
+};
+
+const MiioProperty kMijiaV1Miio[] = {
+    {2, 1, "power", "set_power", MiioKind::OnOff},
+    {2, 2, "flip", "set_flip", MiioKind::Flip},
+    {2, 3, "night_mode", "set_night_mode", MiioKind::Number},
+    {2, 4, "watermark", "set_watermark", MiioKind::OnOff},
+    {2, 5, "wdr", "set_wdr", MiioKind::OnOff},
+    {3, 1, "light", "set_light", MiioKind::OnOff},
+    {2, 7, "motion_record", "set_motion_record", MiioKind::Record},
+    {4, 1, "sdcard_status", nullptr, MiioKind::Number},
+};
+
+const MiioProperty* miioProperty(int siid, int piid) {
+    for (const auto& property : kMijiaV1Miio) {
+        if (property.siid == siid && property.piid == piid) {
+            return &property;
+        }
+    }
+    return nullptr;
+}
+
+// The value the settings view works with, or null when the camera has none.
+Json miioToValue(MiioKind kind, const Json& raw) {
+    if (!raw.is_string()) {
+        return raw.is_number_integer() && kind == MiioKind::Number ? raw : Json();
+    }
+    const std::string text = raw.get<std::string>();
+    switch (kind) {
+    case MiioKind::OnOff: return text == "on";
+    case MiioKind::Flip: return text == "on" ? 180 : 0;
+    case MiioKind::Number:
+        try {
+            return std::stoi(text);
+        } catch (const std::exception&) {
+            return Json();
+        }
+    case MiioKind::Record: return text == "off" ? 0 : text == "stop" ? 2 : 1;
+    }
+    return Json();
+}
+
+Json miioFromValue(MiioKind kind, const Json& value) {
+    switch (kind) {
+    case MiioKind::OnOff: return value.is_boolean() && value.get<bool>() ? "on" : "off";
+    case MiioKind::Flip: return value.is_number() && value.get<int>() != 0 ? "on" : "off";
+    case MiioKind::Number: return value;
+    case MiioKind::Record: {
+        const int mode = value.is_number() ? value.get<int>() : 1;
+        return mode == 0 ? "off" : mode == 2 ? "stop" : "on";
+    }
+    }
+    return value;
+}
+
+// One miio call through the cloud. Returns the call's result, or null with
+// error set.
+Json miioCall(const AccountConfig& account, const std::string& did, const char* method,
+              const Json& params, std::string& error) {
+    const Json response = Bridge::instance().call(
+        "cloud.raw", Json{
+                         {"user_id", account.userId},
+                         {"path", "/home/rpc/" + did},
+                         {"params", Json{{"method", method}, {"params", params}}.dump()},
+                     });
+    if (!responseOk(response)) {
+        error = responseError(response);
+        return Json();
+    }
+    return response.value("result", Json());
+}
+
 } // namespace
 
 const std::vector<MiotProperty>& cameraProperties(const std::string& model) {
+    if (isMijiaV1(model)) {
+        return kMijiaV1Properties;
+    }
     if (model == "xiaomi.camera.083ae2") {
         return kC701ProProperties;
     }
@@ -640,6 +758,9 @@ const std::vector<MiotProperty>& cameraProperties(const std::string& model) {
 }
 
 const std::vector<MiotAction>& cameraActions(const std::string& model) {
+    if (isMijiaV1(model)) {
+        return kMijiaV1Actions;
+    }
     if (model == "isa.camera.cw501d") {
         return kCw501dActions;
     }
@@ -715,6 +836,10 @@ MiotClient::MiotClient(AccountConfig account, std::string did, std::string model
     : account_(std::move(account)), did_(std::move(did)), model_(std::move(model)) {}
 
 bool MiotClient::refresh(std::string& error) {
+    if (isMijiaV1(model_)) {
+        return refreshMiio(error);
+    }
+
     Json props = Json::array();
     for (const auto& property : cameraProperties(model_)) {
         props.push_back(Json{{"siid", property.siid}, {"piid", property.piid}});
@@ -780,6 +905,14 @@ bool MiotClient::supported(const MiotProperty& property) const {
 }
 
 bool MiotClient::write(const MiotProperty& property, const Json& value, std::string& error) {
+    if (isMijiaV1(model_)) {
+        if (!writeMiio(property, value, error)) {
+            XV_WARN("could not set {}: {}", property.key, error);
+            return false;
+        }
+        return verify(property, value, error);
+    }
+
     const Json response = Bridge::instance().call(
         "miot.set", Json{
                         {"user_id", account_.userId},
@@ -799,6 +932,10 @@ bool MiotClient::write(const MiotProperty& property, const Json& value, std::str
         return false;
     }
 
+    return verify(property, value, error);
+}
+
+bool MiotClient::verify(const MiotProperty& property, const Json& value, std::string& error) {
     if (property.type == MiotType::Bool || property.type == MiotType::Enum) {
         constexpr int kVerificationAttempts = 5;
         constexpr auto kVerificationInterval = std::chrono::seconds(1);
@@ -850,6 +987,20 @@ bool MiotClient::write(const MiotProperty& property, const Json& value, std::str
 }
 
 bool MiotClient::invoke(const MiotAction& action, std::string& error) {
+    if (isMijiaV1(model_)) {
+        if (std::string_view(action.key) != "restart-device") {
+            error = "not available on this camera";
+            return false;
+        }
+        const Json result = miioCall(account_, did_, "restart_device", Json::array(), error);
+        if (!error.empty()) {
+            XV_WARN("could not invoke {}: {}", action.key, error);
+            return false;
+        }
+        XV_INFO("invoked {} on {}: {}", action.key, did_, result.dump());
+        return true;
+    }
+
     const Json response = Bridge::instance().call("miot.action", Json{
                                                                      {"user_id", account_.userId},
                                                                      {"did", did_},
@@ -865,6 +1016,63 @@ bool MiotClient::invoke(const MiotAction& action, std::string& error) {
     }
 
     XV_INFO("invoked {} on {}", action.key, did_);
+    return true;
+}
+
+bool MiotClient::refreshMiio(std::string& error) {
+    Json names = Json::array();
+    for (const auto& property : kMijiaV1Miio) {
+        names.push_back(property.name);
+    }
+
+    const Json result = miioCall(account_, did_, "get_prop", names, error);
+    if (!error.empty()) {
+        return false;
+    }
+    if (!result.is_array() || result.size() != names.size()) {
+        error = "the camera returned an unexpected property list";
+        return false;
+    }
+
+    std::vector<MiotValue> values;
+    values.reserve(result.size());
+    for (size_t i = 0; i < result.size(); ++i) {
+        const MiioProperty& property = kMijiaV1Miio[i];
+        MiotValue value;
+        value.siid = property.siid;
+        value.piid = property.piid;
+        value.value = miioToValue(property.kind, result[i]);
+        value.present = !value.value.is_null();
+        value.code = value.present ? 0 : -1;
+        values.push_back(std::move(value));
+    }
+
+    {
+        const std::scoped_lock lock(mutex_);
+        values_ = std::move(values);
+    }
+    return true;
+}
+
+bool MiotClient::writeMiio(const MiotProperty& property, const Json& value, std::string& error) {
+    const MiioProperty* miio = miioProperty(property.siid, property.piid);
+    if (miio == nullptr || miio->setter == nullptr) {
+        error = "this setting cannot be changed";
+        return false;
+    }
+
+    const Json result = miioCall(account_, did_, miio->setter,
+                                 Json::array({miioFromValue(miio->kind, value)}), error);
+    if (!error.empty()) {
+        return false;
+    }
+    // The camera answers ["OK"], or 1 for set_motion_record.
+    const bool accepted = (result.is_array() && !result.empty() && result[0] == "OK") ||
+                          result == 1 || result == Json::array({1});
+    if (!accepted) {
+        error = "the camera refused the setting: " + result.dump();
+        return false;
+    }
     return true;
 }
 

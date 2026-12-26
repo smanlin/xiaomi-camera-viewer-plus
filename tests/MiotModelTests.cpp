@@ -113,6 +113,19 @@ int main() {
         assert(action(cameraActions("chuangmi.camera.021a04"), "sd-format") != nullptr);
     }
 
+    {
+        // mijia.camera.v1 (local build): miio-backed table, night vision 0 is
+        // auto, restart is its only action and there is no pan and tilt.
+        const auto& v1 = cameraProperties("mijia.camera.v1");
+        assert(!v1.empty());
+        const MiotProperty* night = property(v1, "night-shot");
+        assert(night != nullptr && night->options.size() == 3 &&
+               std::string_view(night->options[0].label) == "Auto");
+        assert(property(v1, "hl-get-location") == nullptr);
+        assert(cameraActions("mijia.camera.v1").size() == 1);
+        assert(action(cameraActions("mijia.camera.v1"), "restart-device") != nullptr);
+    }
+
     assert(cameraProperties("xiaomi.camera.unverified").empty());
     assert(cameraActions("xiaomi.camera.unverified").empty());
     return 0;

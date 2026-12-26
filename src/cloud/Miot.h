@@ -109,6 +109,12 @@ public:
     [[nodiscard]] const std::string& did() const { return did_; }
 
 private:
+    // Reads back after a write until the camera reports the new value.
+    bool verify(const MiotProperty& property, const Json& value, std::string& error);
+    // The miio path for cameras without MIoT properties; see Miot.cpp.
+    bool refreshMiio(std::string& error);
+    bool writeMiio(const MiotProperty& property, const Json& value, std::string& error);
+
     AccountConfig account_;
     std::string did_;
     std::string model_;
