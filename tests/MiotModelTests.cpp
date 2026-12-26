@@ -122,6 +122,9 @@ int main() {
         assert(night != nullptr && night->options.size() == 3 &&
                std::string_view(night->options[0].label) == "Auto");
         assert(property(v1, "hl-get-location") == nullptr);
+        const MiotProperty* total = property(v1, "sd-total");
+        assert(total != nullptr && total->unit == MiotUnit::Kibibytes);
+        assert(property(v1, "sd-free") != nullptr);
         assert(cameraActions("mijia.camera.v1").size() == 1);
         assert(action(cameraActions("mijia.camera.v1"), "restart-device") != nullptr);
     }

@@ -623,6 +623,11 @@ const std::vector<MiotProperty> kMijiaV1Properties = {
     {"sd-status", "SD card status", "Recording", 4, 1, MiotType::Enum, false, 0, 0, 1,
      {{0, "Ready"}, {1, "Not inserted"}, {2, "Full"}, {3, "Damaged"},
       {4, "Formatting"}, {5, "Ejected"}}},
+    // From sd_storge, which answers in bytes; kept in KB here because a card's
+    // size in bytes does not fit MiotValue's int.
+    {"sd-total", "SD total (KB)", "Recording", 4, 2, MiotType::Int, false},
+    {"sd-free", "SD free (KB)", "Recording", 4, 3, MiotType::Int, false},
+    {"sd-used", "SD used (KB)", "Recording", 4, 4, MiotType::Int, false},
 };
 
 const std::vector<MiotAction> kMijiaV1Actions = {
@@ -1044,6 +1049,39 @@ bool MiotClient::refreshMiio(std::string& error) {
         value.value = miioToValue(property.kind, result[i]);
         value.present = !value.value.is_null();
         value.code = value.present ? 0 : -1;
+        values.push_back(std::move(value));
+    }
+
+    // Card capacity: total, recordings and free space, as decimal strings in
+    // bytes. Only worth a second call when there is a card to ask about.
+    const bool cardReady = !values.empty() && values.back().present && values.back().asInt() == 0;
+    std::string storageError;
+    const Json storage =
+        cardReady ? miioCall(account_, did_, "sd_storge", Json::array(), storageError) : Json();
+    const auto bytesAt = [&storage](size_t index) -> long long {
+        if (!storage.is_array() || index >= storage.size() || !storage[index].is_string()) {
+            return -1;
+        }
+        try {
+            return std::stoll(storage[index].get<std::string>());
+        } catch (const std::exception&) {
+            return -1;
+        }
+    };
+    const long long totalBytes = bytesAt(0);
+    const long long freeBytes = bytesAt(2);
+    const bool sized = totalBytes > 0 && freeBytes >= 0 && freeBytes <= totalBytes;
+    for (const int piid : {2, 3, 4}) {
+        MiotValue value;
+        value.siid = 4;
+        value.piid = piid;
+        value.present = sized;
+        value.code = sized ? 0 : -1;
+        if (sized) {
+            const long long bytes =
+                piid == 2 ? totalBytes : piid == 3 ? freeBytes : totalBytes - freeBytes;
+            value.value = static_cast<int>(bytes / 1024);
+        }
         values.push_back(std::move(value));
     }
 
