@@ -64,6 +64,9 @@ type Conn struct {
 	err    error
 	cmdMu  sync.Mutex
 	cmdAck func()
+
+	// The RDT channel in use, if any (local build, see rdt.go).
+	rdt atomic.Pointer[RDT]
 }
 
 // Read overwrite net.Conn
@@ -212,6 +215,7 @@ const (
 	msgUnknown0a08
 	msgUnknownCh1c
 	msgDafang0012
+	msgRDT
 )
 
 func (c *Conn) handleMsg(msg []byte) int {
@@ -235,6 +239,11 @@ func (c *Conn) handleMsg(msg []byte) int {
 			}
 		case 0x1c:
 			return msgUnknownCh1c
+		default:
+			if r := c.rdt.Load(); r != nil && ch == r.ch && len(msg) > msgHhrSize {
+				r.onPacket(msg[msgHhrSize:])
+				return msgRDT
+			}
 		}
 	case 0x18:
 		return msgUnknownPing

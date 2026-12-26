@@ -96,6 +96,9 @@ type Session struct {
 	// Set instead of client for a pre-MISS camera; see legacy.go.
 	legacy    *tutk.Conn
 	legacyKey []byte
+	rdtMu     sync.Mutex
+	rdt       *tutk.RDT
+	rdtIndex  []recordings.Clip // what the one RDT read of this session found
 
 	// Whether this session asked the camera for audio, which is what makes the
 	// silence of an audio-less session worth acting on.
@@ -535,7 +538,7 @@ const indexTimeout = 45 * time.Second
 // Play accepts, so a player has to read this before it can show anything.
 func (s *Session) Recordings(channel uint32) ([]recordings.Clip, error) {
 	if s.legacy != nil {
-		return s.legacyCatalogue()
+		return s.legacyRecordings(channel)
 	}
 	payload, err := s.fetchIndex(channel)
 	if err != nil {

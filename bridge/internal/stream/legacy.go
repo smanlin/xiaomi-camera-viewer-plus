@@ -442,8 +442,126 @@ func legacyClips(oldest, newest, now int64) []recordings.Clip {
 	return clips
 }
 
+// legacyRDTChannel is the IOTC channel the RDT link is opened on. Mi Home asks
+// for a free one and gets 2: 0 carries media and 1 is kept for talking back.
+const legacyRDTChannel = 2
+
+// legacyOpenRDT is IOCtrl 0x200, which asks the camera to open RDT on a
+// channel; the body is {"channel":N}.
+const legacyOpenRDT = 0x200
+
+// legacyRecordings reads the real recording index over RDT, as Mi Home does,
+// and falls back to the estimate of legacyCatalogue when RDT fails.
+//
+// The v1 answers one request per session: a second request on the same link
+// goes unacknowledged, and a new link after closing the first is not answered
+// and leaves the session unstable. So the index is read once, the link is kept
+// open until the session closes, and a later call returns that index with
+// the clips recorded since then estimated on its grid.
+func (s *Session) legacyRecordings(channel uint32) ([]recordings.Clip, error) {
+	s.rdtMu.Lock()
+	cached := s.rdtIndex
+	s.rdtMu.Unlock()
+	if len(cached) > 0 {
+		last := cached[len(cached)-1]
+		return append(append([]recordings.Clip(nil), cached...),
+			legacyClips(last.End(), last.End(), time.Now().Unix())...), nil
+	}
+
+	clips, err := s.legacyIndex(channel)
+	if err == nil && len(clips) > 0 {
+		s.rdtMu.Lock()
+		s.rdtIndex = clips
+		s.rdtMu.Unlock()
+		return clips, nil
+	}
+	s.legacyNote("legacy index over rdt failed: %v", err)
+	return s.legacyCatalogue()
+}
+
+// legacyNote leaves a line for Tap, where probes read what happened.
+func (s *Session) legacyNote(format string, args ...any) {
+	s.tapMu.Lock()
+	defer s.tapMu.Unlock()
+	s.tapLog = append(s.tapLog, fmt.Sprintf(format, args...))
+}
+
+// legacyIndex asks for the recording index (command 6) over RDT. The answer is
+// the same as a MISS camera's: [command][length][index], little-endian.
+func (s *Session) legacyIndex(channel uint32) ([]recordings.Clip, error) {
+	r, err := s.legacyRDT()
+	if err != nil {
+		return nil, err
+	}
+
+	// Mi Home sends 24 bytes: the command, a zero length and 16 bytes of the
+	// request, which for channel 0 are zero.
+	request := make([]byte, 24)
+	binary.LittleEndian.PutUint32(request, recordings.IndexCommand)
+	copy(request[8:], recordings.IndexRequest(channel))
+	if err = r.Write(request); err != nil {
+		s.dropRDT()
+		return nil, err
+	}
+	s.legacyNote("rdt: index requested")
+
+	var reply []byte
+	for {
+		chunk, err := r.Read(indexTimeout)
+		if err != nil {
+			s.dropRDT()
+			return nil, err
+		}
+		reply = append(reply, chunk...)
+		s.legacyNote("rdt: %d bytes, %d so far", len(chunk), len(reply))
+		if len(reply) < 8 {
+			continue
+		}
+		cmd := binary.LittleEndian.Uint32(reply)
+		size := int(binary.LittleEndian.Uint32(reply[4:]))
+		if cmd != recordings.IndexCommand || size <= 0 || size > maxRDTMessage {
+			s.dropRDT()
+			return nil, fmt.Errorf("stream: unexpected rdt answer, command %d, %d bytes", cmd, size)
+		}
+		if len(reply) >= 8+size {
+			return recordings.ParseIndex(reply[8 : 8+size])
+		}
+	}
+}
+
+// legacyRDT opens the RDT link once and keeps it for later requests.
+func (s *Session) legacyRDT() (*tutk.RDT, error) {
+	s.rdtMu.Lock()
+	defer s.rdtMu.Unlock()
+	if s.rdt != nil {
+		return s.rdt, nil
+	}
+	body := fmt.Sprintf(`{"channel":%d}`, legacyRDTChannel)
+	if err := s.legacy.WriteCommand(legacyOpenRDT, []byte(body)); err != nil {
+		return nil, fmt.Errorf("stream: ask the camera to open rdt: %w", err)
+	}
+	r, err := s.legacy.OpenRDT(legacyRDTChannel)
+	if err != nil {
+		return nil, err
+	}
+	s.legacyNote("rdt: open on channel %d", legacyRDTChannel)
+	s.rdt = r
+	return r, nil
+}
+
+// dropRDT forgets a link that failed, so the next request opens a new one.
+func (s *Session) dropRDT() {
+	s.rdtMu.Lock()
+	defer s.rdtMu.Unlock()
+	if s.rdt != nil {
+		s.rdt.Close()
+		s.rdt = nil
+	}
+}
+
 // closeLegacy stops the media flow and drops the connection.
 func (s *Session) closeLegacy() {
+	s.dropRDT()
 	_ = s.legacy.WriteCommand(legacyVideoStop, []byte(`{}`))
 	_ = s.legacy.Close()
 }
