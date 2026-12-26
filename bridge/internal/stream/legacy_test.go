@@ -114,3 +114,37 @@ func TestLegacyQuality(t *testing.T) {
 		t.Error("LegacySupported")
 	}
 }
+
+func TestLegacyClipsFillTheSpan(t *testing.T) {
+	// Oldest at 12:20:48, newest at 12:54:48 on the same grid, now 12:56:10:
+	// every minute from the oldest to the last finished one.
+	oldest, newest, now := int64(1798258848), int64(1798260888), int64(1798260970)
+	clips := legacyClips(oldest, newest, now)
+	if len(clips) != 35 {
+		t.Fatalf("got %d clips, want 35", len(clips))
+	}
+	if clips[0].Start != oldest || clips[len(clips)-1].Start != newest {
+		t.Fatalf("span %d..%d", clips[0].Start, clips[len(clips)-1].Start)
+	}
+	for i, c := range clips {
+		if c.Duration != legacyClipSeconds || (i > 0 && c.Start != clips[i-1].Start+legacyClipSeconds) {
+			t.Fatalf("clip %d = %+v", i, c)
+		}
+	}
+}
+
+func TestLegacyClipsRestartTheGridAtNewest(t *testing.T) {
+	// A restart moved the boundaries from :48 to :05.
+	oldest, newest, now := int64(1000048), int64(1000305), int64(1000425)
+	clips := legacyClips(oldest, newest, now)
+	last := clips[len(clips)-1]
+	if last.Start != newest+60 {
+		t.Fatalf("last clip %d, want %d", last.Start, newest+60)
+	}
+	for _, c := range clips {
+		if c.Start < newest && c.Start+legacyClipSeconds > newest+legacyClipSeconds {
+			t.Fatalf("clip %d overlaps the new grid badly", c.Start)
+		}
+	}
+}
+

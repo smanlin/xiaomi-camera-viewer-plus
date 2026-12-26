@@ -602,6 +602,22 @@ void SdPlayer::commandLoop() {
             continue;
         }
 
+        // A legacy camera's catalogue holds estimated starts. The bridge
+        // answers with the real start and length of the clip it played, which
+        // is what the camera's timestamps count from.
+        if (isMijiaV1(camera_.model)) {
+            const int64_t realStart = answer.value("start", int64_t{0});
+            const int32_t realLength = answer.value("duration", clip.duration);
+            if (realStart > 0) {
+                std::scoped_lock lock(clipsMutex_);
+                if (index < clips_.size()) {
+                    clips_[index].start = realStart;
+                    clips_[index].duration = realLength > 0 ? realLength : clip.duration;
+                    clip = clips_[index];
+                }
+            }
+        }
+
         currentClip_ = index;
         playingFrom_.store(clip.start, std::memory_order_release);
         playAnsweredMs_.store(

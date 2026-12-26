@@ -534,6 +534,9 @@ const indexTimeout = 45 * time.Second
 // This is the only way to learn a clip's start, and a start is the only thing
 // Play accepts, so a player has to read this before it can show anything.
 func (s *Session) Recordings(channel uint32) ([]recordings.Clip, error) {
+	if s.legacy != nil {
+		return s.legacyCatalogue()
+	}
 	payload, err := s.fetchIndex(channel)
 	if err != nil {
 		return nil, err
@@ -838,6 +841,9 @@ const playbackTimeout = 5 * time.Second
 // what SdPlayer uses for it.
 func (s *Session) Play(start, end int64, lenses []int, opt recordings.PlaybackOptions) (recordings.Status, error) {
 	s.setPaused(false)
+	if s.legacy != nil {
+		return s.legacyPlay(start, end, opt)
+	}
 	return s.playback(recordings.PlaybackRequestWith(s.nextPlaybackID(), start, end, lenses, opt))
 }
 
@@ -859,6 +865,9 @@ func (s *Session) Play(start, end int64, lenses []int, opt recordings.PlaybackOp
 // stop followed by start brings the live picture straight back. The CW400 must
 // not be asked, see below.
 func (s *Session) StopPlayback(resumeLive bool) error {
+	if s.legacy != nil {
+		return s.legacyResumeLive()
+	}
 	s.setPaused(false)
 	if resumeLive && s.shared == nil {
 		if err := s.client.StopMedia(); err != nil {
@@ -894,6 +903,9 @@ func (s *Session) StopPlayback(resumeLive bool) error {
 // from the moment that was showing -- the camera has no resume of its own --
 // which needs a camera that can start inside a clip.
 func (s *Session) PausePlayback() error {
+	if s.legacy != nil {
+		return s.legacyPause()
+	}
 	if s.shared != nil {
 		return fmt.Errorf("stream: pausing is not supported on a shared session")
 	}
@@ -922,7 +934,11 @@ func (s *Session) armDeadline() {
 
 func (s *Session) applyDeadlineLocked() {
 	if s.legacy != nil {
-		s.legacyDeadline(time.Now().Add(10 * time.Second))
+		if s.paused {
+			s.legacyDeadline(time.Time{})
+		} else {
+			s.legacyDeadline(time.Now().Add(10 * time.Second))
+		}
 		return
 	}
 	if s.paused {
@@ -943,6 +959,9 @@ func (s *Session) nextPlaybackID() int {
 }
 
 func (s *Session) playback(body string) (recordings.Status, error) {
+	if s.legacy != nil {
+		return s.legacyPlayback(body)
+	}
 	drain(s.replyFeed)
 
 	if err := s.mediaClient().SendRaw(miss.CmdPlaybackReq, body); err != nil {

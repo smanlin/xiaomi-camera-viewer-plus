@@ -169,16 +169,33 @@ bool isPtz2kPro(const std::string& model) {
     return model == "chuangmi.camera.021a04";
 }
 
+bool isMijiaV1(const std::string& model) {
+    return model == "mijia.camera.v1";
+}
+
 bool supportsSdPlayback(const std::string& model) {
     return model.find("hlc8a") != std::string::npos ||
            model.find("500dh") != std::string::npos ||
            model.find("cw501d") != std::string::npos ||
            model == "mxiang.camera.moc006" ||
-           isC400(model) || isC301(model) || isC701(model) || isPtz2kPro(model);
+           isC400(model) || isC301(model) || isC701(model) || isPtz2kPro(model) ||
+           isMijiaV1(model);
 }
 
 SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
     SdPlaybackQuirks quirks;
+    if (isMijiaV1(model)) {
+        // Legacy TUTK, measured on firmware 3.5.8_0188: the MISS playback JSON
+        // as IOCtrl 0xF001, 4x plays, offset seeks once the bridge has found
+        // the clip's real start, and leaving is starting live media again.
+        // The bridge has no event index for it.
+        quirks.transport.clear();
+        quirks.autoSwitchToLive = false;
+        quirks.seeksInClip = true;
+        quirks.resumeLiveOnStop = true;
+        quirks.fastSpeeds = true;
+        return quirks;
+    }
     if (isPtz2kPro(model)) {
         // Measured on firmware served to a Taiwan-region account in 2026-12:
         // the punch is answered with the UDP ready message only, a request

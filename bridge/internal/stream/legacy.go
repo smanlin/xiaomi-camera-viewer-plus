@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/spec8472/xiaomi-viewer/bridge/internal/crypto"
+	"github.com/spec8472/xiaomi-viewer/bridge/internal/recordings"
 	"github.com/spec8472/xiaomi-viewer/bridge/internal/tutk"
 )
 
@@ -16,8 +17,9 @@ import (
 // 3.5.8_0188 was measured to accept: TUTK/18, SDK 3.0.1.50, H.264 1920x1080 at
 // about 20 fps with the video partly encrypted, and 8 kHz PCMA audio.
 //
-// Only live video and audio are offered. A legacy session has no MISS client,
-// so SD playback, pan and tilt and the raw MISS commands are refused at the API.
+// Live video and audio are offered, and SD playback without the recording
+// index (see legacyCatalogue). A legacy session has no MISS client, so pan and
+// tilt, RDT and the raw MISS commands are refused at the API.
 
 // ErrLegacyUnsupported is returned for a MISS feature asked of a legacy session.
 var ErrLegacyUnsupported = errors.New("stream: not supported on a legacy (TUTK) camera")
@@ -40,8 +42,19 @@ const (
 	legacyVideoStart    = 0x01ff
 	legacyVideoStop     = 0x02ff
 	legacyAudioStart    = 0x0300
+	legacyAudioStop     = 0x0301
 	legacyStreamCtrlReq = 0x0320
+
+	// SD playback: the MISS 0x10D request body, carried as a TUTK IOCtrl, and
+	// its answer, the same JSON as 0x10E ({"status":"filefound",...}).
+	// Measured on mijia.camera.v1 firmware 3.5.8_0188.
+	legacyPlaybackReq = 0xF001
+	legacyPlaybackRes = 0xF002
 )
+
+// legacyClipSeconds is the length of every recording on a legacy card. The v1
+// answers each playback request with "duration":60.
+const legacyClipSeconds = 60
 
 // codecLegacyPCMA is the audio codec byte these cameras send instead of TUTK's
 // own 0x8A; go2rtc calls it codecXiaobaiPCMA.
@@ -89,6 +102,7 @@ func OpenLegacy(cfg LegacyConfig) (*Session, error) {
 	}
 
 	go s.legacyReader()
+	go s.legacyCommandReader()
 
 	return s, nil
 }
@@ -220,6 +234,198 @@ func decodeLegacyVideo(data, key []byte) ([]byte, error) {
 		copy(src[i:], dst)
 	}
 	return data, nil
+}
+
+// legacyCommandReader drains IOCtrl answers into the reply feed, where a
+// playback request waits for its 0xF002.
+func (s *Session) legacyCommandReader() {
+	for {
+		ctrlType, data, err := s.legacy.ReadCommand()
+		if err != nil {
+			return
+		}
+		s.replyCount.Add(1)
+		s.logReply(reply{cmd: ctrlType, body: append([]byte(nil), data...)})
+	}
+}
+
+// legacyPlayback sends one playback request and waits for its answer.
+func (s *Session) legacyPlayback(body string) (recordings.Status, error) {
+	drain(s.replyFeed)
+
+	if err := s.legacy.WriteCommand(legacyPlaybackReq, []byte(body)); err != nil {
+		return recordings.Status{}, fmt.Errorf("stream: ask for playback: %w", err)
+	}
+
+	deadline := time.After(legacyPlaybackTimeout)
+	for {
+		select {
+		case r := <-s.replyFeed:
+			if r.cmd != legacyPlaybackRes {
+				continue
+			}
+			return recordings.ParseStatus(r.body)
+		case <-deadline:
+			return recordings.Status{}, fmt.Errorf(
+				"stream: no answer to the playback request after %s", legacyPlaybackTimeout)
+		case <-s.done:
+			return recordings.Status{}, ErrClosed
+		}
+	}
+}
+
+// legacyPlaybackTimeout is longer than MISS's: the v1 was seen taking over five
+// seconds to answer for a recording from many hours back.
+const legacyPlaybackTimeout = 15 * time.Second
+
+// legacyPlay plays from start+offset. The camera only seeks (honours offset)
+// when the request names a clip by its exact start, and answers any other
+// start with the next clip at or after it from that clip's beginning. Since
+// legacyCatalogue's starts are estimates, this asks first for the clip that
+// covers the wanted moment, then plays that clip from the right offset. The
+// answer carries the clip's real start and length, for the caller to place the
+// picture on its timeline.
+func (s *Session) legacyPlay(start, end int64, opt recordings.PlaybackOptions) (recordings.Status, error) {
+	target := start + max(opt.Offset, 0)
+	request := func(at, offset int64) string {
+		o := opt
+		o.Offset = offset
+		return recordings.PlaybackRequestWith(s.nextPlaybackID(), at, end, nil, o)
+	}
+
+	// Clips run 60 to 62 seconds, so the next clip at or after this point is
+	// the one that covers target, unless target is in a gap.
+	covering, err := s.legacyPlayback(request(target-legacyClipSeconds-1, 0))
+	if err != nil || !covering.Found() || covering.Start <= 0 {
+		return covering, err
+	}
+	offset := target - covering.Start
+	if offset <= legacySeekSlack || offset >= int64(covering.Duration) {
+		return covering, nil // already at (or past, after a gap) the moment
+	}
+	return s.legacyPlayback(request(covering.Start, offset))
+}
+
+// legacySeekSlack is how close to the clip's start a play may begin without a
+// second request to seek.
+const legacySeekSlack = 2
+
+// legacyPause stops the flow the way Mi Home pauses a legacy camera.
+func (s *Session) legacyPause() error {
+	s.setPaused(true)
+	if err := s.legacy.WriteCommand(legacyVideoStop, []byte(`{}`)); err != nil {
+		return fmt.Errorf("stream: pause the recording: %w", err)
+	}
+	if s.wantAudio {
+		_ = s.legacy.WriteCommand(legacyAudioStop, []byte(`{}`))
+	}
+	return nil
+}
+
+// legacyResumeLive leaves playback by starting live media again.
+func (s *Session) legacyResumeLive() error {
+	s.setPaused(false)
+	if err := startLegacyMedia(s.legacy, s.quality, s.wantAudio); err != nil {
+		return fmt.Errorf("stream: ask for the live picture again: %w", err)
+	}
+	return nil
+}
+
+// legacyCatalogue stands in for the recording index, which a legacy camera
+// keeps behind TUTK RDT (not implemented). The camera answers a playback
+// request for any instant with the first clip at or after it, giving that
+// clip's real start, so the run of recordings that ends now can be found by
+// asking: an answer close after the instant asked means there was recording
+// there, one far after it means a gap. Starting from the newest clip, the
+// probe steps back in doubling strides until it lands in a gap, then halves
+// the interval to the run's first clip. Only the latest continuous run is
+// listed: older recordings sit behind a gap (a power cut, the card out), and
+// asking for clips there is also what wedged a v1 whose card held damaged
+// recordings from before. The run is filled with clips of legacyClipSeconds.
+// The flow is put back to live afterwards.
+func (s *Session) legacyCatalogue() ([]recordings.Clip, error) {
+	defer func() { _ = s.legacyResumeLive() }()
+
+	// One retry: a single lost answer would otherwise cut the run short.
+	ask := func(at int64) (recordings.Status, error) {
+		opt := recordings.PlaybackOptions{NoAutoSwitch: true}
+		st, err := s.legacyPlayback(recordings.PlaybackRequestWith(s.nextPlaybackID(), at, 0, nil, opt))
+		if err != nil && !errors.Is(err, ErrClosed) {
+			st, err = s.legacyPlayback(recordings.PlaybackRequestWith(s.nextPlaybackID(), at, 0, nil, opt))
+		}
+		return st, err
+	}
+	// Whether the answer for at shows recording at at: a clip found that
+	// starts no later than one clip length after it.
+	recorded := func(at int64, st recordings.Status) bool {
+		return st.Found() && st.Start >= at && st.Start-at <= legacyClipSeconds+legacyClipSlack
+	}
+
+	now := time.Now().Unix()
+	newest, err := ask(now - 2*legacyClipSeconds)
+	if err != nil {
+		return nil, err
+	}
+	if !newest.Found() || newest.Start <= 0 {
+		return nil, nil
+	}
+
+	// good is the earliest start known to be part of the run.
+	good := newest.Start
+	gap := int64(0) // an instant known to be before the run, once found
+	for stride, i := int64(legacyClipSeconds), 0; i < legacyProbeSteps; stride, i = stride*2, i+1 {
+		at := good - stride
+		st, err := ask(at)
+		if err != nil {
+			return legacyClips(good, newest.Start, now), nil
+		}
+		if !recorded(at, st) {
+			gap = at
+			break
+		}
+		good = st.Start
+	}
+	// Halve [gap, hi]: the run starts somewhere after gap and its first clip
+	// is at most one clip length after hi.
+	hi := good
+	for steps := 0; gap != 0 && hi-gap > legacyClipSeconds && steps < legacyProbeSteps; steps++ {
+		at := gap + (hi-gap)/2
+		st, err := ask(at)
+		if err != nil {
+			break
+		}
+		if recorded(at, st) {
+			good, hi = min(good, st.Start), at
+		} else {
+			gap = at
+		}
+	}
+
+	return legacyClips(good, newest.Start, now), nil
+}
+
+// legacyClipSlack allows for clips a little longer than legacyClipSeconds;
+// the v1 writes some of 62 and 63 seconds.
+const legacyClipSlack = 4
+
+// legacyProbeSteps bounds each phase of legacyCatalogue's search.
+const legacyProbeSteps = 16
+
+// legacyClips lays clips of legacyClipSeconds from oldest up to the last one
+// that has finished by now, restarting the grid at newest in case the camera
+// was restarted in between and its clip boundaries moved.
+func legacyClips(oldest, newest, now int64) []recordings.Clip {
+	var clips []recordings.Clip
+	add := func(from, to int64) {
+		for start := from; start < to && start+legacyClipSeconds <= now; start += legacyClipSeconds {
+			clips = append(clips, recordings.Clip{Start: start, Duration: legacyClipSeconds})
+		}
+	}
+	if newest > oldest {
+		add(oldest, newest)
+	}
+	add(newest, now)
+	return clips
 }
 
 // closeLegacy stops the media flow and drops the connection.

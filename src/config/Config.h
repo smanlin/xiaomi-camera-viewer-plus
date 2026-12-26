@@ -82,6 +82,10 @@ struct CameraConfig {
 // sdPlaybackQuirks.
 [[nodiscard]] bool isPtz2kPro(const std::string& model);
 
+// Mijia Smart Camera 1080P (mijia.camera.v1). On pre-MISS firmware it streams
+// over legacy TUTK and keeps its settings in miio properties (local build only).
+[[nodiscard]] bool isMijiaV1(const std::string& model);
+
 // Models with a verified SD-card catalogue and playback path.
 [[nodiscard]] bool supportsSdPlayback(const std::string& model);
 

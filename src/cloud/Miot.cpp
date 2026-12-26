@@ -606,10 +606,6 @@ const std::vector<MiotProperty> kC701ProProperties = {
 // go through the cloud's /home/rpc/<did>. The table gives each miio property a
 // made-up siid/piid so the settings view can treat it like any other; the
 // mapping below turns them into miio names and values. Local build only.
-bool isMijiaV1(const std::string& model) {
-    return model == "mijia.camera.v1";
-}
-
 const std::vector<MiotProperty> kMijiaV1Properties = {
     {"on", "Camera on", "Image", 2, 1, MiotType::Bool, true},
     {"image-rollover", "Flip image", "Image", 2, 2, MiotType::Enum, true, 0, 0, 1,

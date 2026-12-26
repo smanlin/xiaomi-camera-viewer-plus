@@ -87,6 +87,15 @@ int main() {
         assert(!cw400.fastSpeeds);
     }
 
+    // mijia.camera.v1 (local build): legacy SD playback without event kinds.
+    assert(supportsSdPlayback("mijia.camera.v1"));
+    assert(!hasMotor("mijia.camera.v1"));
+    {
+        const xv::SdPlaybackQuirks v1 = xv::sdPlaybackQuirks("mijia.camera.v1");
+        assert(!v1.autoSwitchToLive && v1.seeksInClip && v1.resumeLiveOnStop);
+        assert(!v1.eventKinds && v1.fastSpeeds);
+    }
+
     assert(isC500("mxiang.camera.c500en"));
     assert(hasMotor("mxiang.camera.c500en"));
     assert(!hasMotor("xiaomi.camera.unverified"));

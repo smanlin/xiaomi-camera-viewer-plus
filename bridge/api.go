@@ -681,7 +681,8 @@ func handleStreamCommand(s *stream.Session, request []byte) []byte {
 	// A legacy session carries live media only; everything else needs MISS.
 	if s.IsLegacy() {
 		switch req.Method {
-		case "stats", "replies", "media.headers":
+		case "stats", "replies", "media.headers",
+			"recordings.list", "playback.start", "playback.pause", "playback.stop":
 		default:
 			return errResponse(stream.ErrLegacyUnsupported)
 		}
