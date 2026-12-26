@@ -956,6 +956,11 @@ func (s *Session) legacySettle(on bool) {
 }
 
 func (s *Session) applyDeadlineLocked() {
+	// A lens on a shared connection has no client of its own; the connection's
+	// reader keeps its deadline (sharedPhysical.reader).
+	if s.shared != nil {
+		return
+	}
 	if s.legacy != nil {
 		if s.paused || s.settling > 0 {
 			s.legacyDeadline(time.Time{})
