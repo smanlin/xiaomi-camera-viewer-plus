@@ -42,8 +42,9 @@ Selected CS2 fixes were also ported from later upstream commits:
   JSON command set with the Aqara G2's partial video encryption, and 8 kHz PCMA
   audio under codec byte 1. `internal/tutk/rdt.go` is written for this bridge:
   a minimal TUTK RDT client, worked out from a trace of Mi Home reading the
-  v1's SD index and from libRDTAPIs.so, used once per session for the
-  recording index; `conn.go` routes the RDT channel to it.)
+  v1's SD index and from libRDTAPIs.so, used for the recording index;
+  `conn.go` routes the RDT channel to it and reads datagrams of any size,
+  where go2rtc's 1200-byte buffer fails on Windows.)
 - The Dafang/Xiaofang special cases were dropped with TUTK, since their video
   commands are encoded as TUTK ICAM payloads.
 - Pan and tilt were added to the MISS client. Upstream declares the command IDs

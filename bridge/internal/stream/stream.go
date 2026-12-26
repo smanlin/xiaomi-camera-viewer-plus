@@ -98,7 +98,7 @@ type Session struct {
 	legacyKey []byte
 	rdtMu     sync.Mutex
 	rdt       *tutk.RDT
-	rdtIndex  []recordings.Clip // what the one RDT read of this session found
+	rdtIndex  []recordings.Clip // the last index read over RDT in this session
 
 	// Whether this session asked the camera for audio, which is what makes the
 	// silence of an audio-less session worth acting on.
@@ -113,8 +113,13 @@ type Session struct {
 	// reader would otherwise take for a camera that has gone. pauseMu orders
 	// the reader's deadline against Pause, so neither can leave the other's
 	// deadline in place.
-	pauseMu sync.Mutex
-	paused  bool
+	//
+	// settling counts the spells when a legacy session is set up and no media
+	// is meant to flow -- the RDT index read and the playback switch -- so the
+	// media-idle deadline is held off for them, since each has its own timeout.
+	pauseMu  sync.Mutex
+	paused   bool
+	settling int
 
 	frames chan *Frame
 	done   chan struct{}
@@ -935,9 +940,24 @@ func (s *Session) armDeadline() {
 	s.applyDeadlineLocked()
 }
 
+// legacySettle holds off (on) or restores (off) the media-idle deadline for a
+// legacy spell that sends no media on purpose. It nests: the deadline comes
+// back only when the last spell ends. The RDT read and the playback request
+// each bound themselves, so a camera that has truly gone is still noticed.
+func (s *Session) legacySettle(on bool) {
+	s.pauseMu.Lock()
+	defer s.pauseMu.Unlock()
+	if on {
+		s.settling++
+	} else if s.settling > 0 {
+		s.settling--
+	}
+	s.applyDeadlineLocked()
+}
+
 func (s *Session) applyDeadlineLocked() {
 	if s.legacy != nil {
-		if s.paused {
+		if s.paused || s.settling > 0 {
 			s.legacyDeadline(time.Time{})
 		} else {
 			s.legacyDeadline(time.Now().Add(10 * time.Second))

@@ -168,7 +168,11 @@ func (c *Conn) Error() error {
 func (c *Conn) worker() {
 	defer c.session.Close()
 
-	buf := make([]byte, 1200)
+	// Room for any datagram: Windows fails a read whose buffer is smaller than
+	// the datagram (WSAEMSGSIZE) where Linux truncates it, and the error ends
+	// the session. A v1 sends its SD index in RDT packets of 1328 bytes (local
+	// build); go2rtc read into 1200.
+	buf := make([]byte, 64*1024)
 
 	for {
 		n, err := c.Read(buf)

@@ -17,9 +17,9 @@ import (
 // 3.5.8_0188 was measured to accept: TUTK/18, SDK 3.0.1.50, H.264 1920x1080 at
 // about 20 fps with the video partly encrypted, and 8 kHz PCMA audio.
 //
-// Live video and audio are offered, and SD playback without the recording
-// index (see legacyCatalogue). A legacy session has no MISS client, so pan and
-// tilt, RDT and the raw MISS commands are refused at the API.
+// Live video and audio are offered, and SD playback with the recording index
+// read over TUTK RDT (see legacyRecordings). A legacy session has no MISS
+// client, so pan and tilt and the raw MISS commands are refused at the API.
 
 // ErrLegacyUnsupported is returned for a MISS feature asked of a legacy session.
 var ErrLegacyUnsupported = errors.New("stream: not supported on a legacy (TUTK) camera")
@@ -149,7 +149,9 @@ func (s *Session) legacyReader() {
 
 		hdr, payload, err := s.legacy.ReadPacket()
 		if err != nil {
-			s.setErr(err)
+			// The packet queue only says EOF; the connection knows why it
+			// ended (a read error, the media-idle deadline).
+			s.setErr(s.legacy.Error())
 			return
 		}
 
@@ -286,6 +288,13 @@ const legacyPlaybackTimeout = 15 * time.Second
 // answer carries the clip's real start and length, for the caller to place the
 // picture on its timeline.
 func (s *Session) legacyPlay(start, end int64, opt recordings.PlaybackOptions) (recordings.Status, error) {
+	// The live picture stops the moment playback is asked for, and no recorded
+	// frame arrives until the camera answers, which it was seen to take over
+	// five seconds to do. Hold off the media-idle deadline across the request
+	// so the reader does not tear the connection down in that gap.
+	s.legacySettle(true)
+	defer s.legacySettle(false)
+
 	target := start + max(opt.Offset, 0)
 	request := func(at, offset int64) string {
 		o := opt
@@ -453,20 +462,17 @@ const legacyOpenRDT = 0x200
 // legacyRecordings reads the real recording index over RDT, as Mi Home does,
 // and falls back to the estimate of legacyCatalogue when RDT fails.
 //
-// The v1 answers one request per session: a second request on the same link
-// goes unacknowledged, and a new link after closing the first is not answered
-// and leaves the session unstable. So the index is read once, the link is kept
-// open until the session closes, and a later call returns that index with
-// the clips recorded since then estimated on its grid.
+// The link is opened once and kept until the session closes; every call reads
+// the index again on it, which takes about a tenth of a second once the link
+// is up (a new link takes one to five). If a read fails after an earlier one
+// worked, that index is returned with the clips recorded since then estimated
+// on its grid.
 func (s *Session) legacyRecordings(channel uint32) ([]recordings.Clip, error) {
-	s.rdtMu.Lock()
-	cached := s.rdtIndex
-	s.rdtMu.Unlock()
-	if len(cached) > 0 {
-		last := cached[len(cached)-1]
-		return append(append([]recordings.Clip(nil), cached...),
-			legacyClips(last.End(), last.End(), time.Now().Unix())...), nil
-	}
+	// The catalogue probes send no media and take far longer than the
+	// media-idle deadline, so hold that deadline off here or the reader tears
+	// the connection down mid-read.
+	s.legacySettle(true)
+	defer s.legacySettle(false)
 
 	clips, err := s.legacyIndex(channel)
 	if err == nil && len(clips) > 0 {
@@ -476,6 +482,15 @@ func (s *Session) legacyRecordings(channel uint32) ([]recordings.Clip, error) {
 		return clips, nil
 	}
 	s.legacyNote("legacy index over rdt failed: %v", err)
+
+	s.rdtMu.Lock()
+	cached := s.rdtIndex
+	s.rdtMu.Unlock()
+	if len(cached) > 0 {
+		last := cached[len(cached)-1]
+		return append(append([]recordings.Clip(nil), cached...),
+			legacyClips(last.End(), last.End(), time.Now().Unix())...), nil
+	}
 	return s.legacyCatalogue()
 }
 

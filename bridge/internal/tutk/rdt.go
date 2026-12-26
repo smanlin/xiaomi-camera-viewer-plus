@@ -18,19 +18,25 @@ import (
 // starts with a 20-byte header:
 //
 //	0   5a97c2f1  magic
-//	4   type      0x01 ping, 0x41 keepalive, 0x02 data, 0x46 ack
+//	4   type      0x01 ping, 0x41 its answer, 0x02 data, 0x42 data refused,
+//	              0x46 ack, 0x04 close
 //	5   05        version
 //	6   length    of the data after the header, little-endian
-//	8   zero
-//	16  seq       of a data packet, and of the data an ack is for
+//	8   seq       of a data packet, and of the data an ack is for: a counter
+//	              per direction from 0, low word at 8 and high word at 12
+//	16  tries     how many times the sender has sent this packet; an ack
+//	              echoes it
 //	17  id        the sender's link id in a ping, the receiver's in the rest
 //
 // The camera is asked to open the channel with IOCtrl 0x200 {"channel":N}.
 // Each side then pings with its own link id about once a second, and the
 // other answers with 0x41 addressed to that id. The camera picks a new id for
-// every link (2, 3, 5 were seen), so data and acks are addressed to the id
-// its pings carry. Data is acknowledged packet by packet. Congestion control and the selective acks
-// of the real library (type 0x45) are not needed on a LAN and not used.
+// every link (2, 3, 5, 8, 9 were seen), so data and acks are addressed to the
+// id its pings carry. The camera refuses data (0x42) until it has had a ping
+// from this end, so the link is ready only once the camera has both pinged
+// and answered a ping. Data is acknowledged packet by packet. Congestion
+// control and the selective acks of the real library (type 0x45) are not
+// needed on a LAN and not used.
 type RDT struct {
 	conn *Conn
 	ch   byte
@@ -38,31 +44,33 @@ type RDT struct {
 
 	writeMu  sync.Mutex
 	iotcSeq  uint16
-	dataSeq  byte
+	sendSeq  uint32        // the seq of the next message this end sends
 	peer     atomic.Uint32 // the camera's link id, once its ping arrives
-	acks     chan byte
-	pongs    chan struct{}
+	answered atomic.Bool   // the camera has answered one of this end's pings
+	acks     chan uint32
+	refused  chan uint32
+	ready    chan struct{} // a ping or an answer arrived: check the link
 	chunks   chan []byte
-	recvNext byte
-	pending  map[byte][]byte
+	recvNext uint32
+	pending  map[uint32][]byte
 	done     chan struct{}
 	once     sync.Once
 	closed   chan struct{} // the camera answered our close
 }
 
 const (
-	rdtMagic     = "\x5a\x97\xc2\xf1"
-	rdtHeader    = 20
-	rdtPing  = 0x01
-	rdtData  = 0x02
-	rdtClose = 0x04
-	rdtPong  = 0x41
-	rdtAck   = 0x46
+	rdtMagic   = "\x5a\x97\xc2\xf1"
+	rdtHeader  = 20
+	rdtPing    = 0x01
+	rdtData    = 0x02
+	rdtClose   = 0x04
+	rdtPong    = 0x41
+	rdtRefused = 0x42
+	rdtAck     = 0x46
 )
 
 // rdtLinks numbers this end's links. Mi Home counts its own the same way, 1
-// to 253 and round again, and the camera does not answer a second request on
-// a link, so every request gets a link of its own.
+// to 253 and round again.
 var rdtLinks atomic.Uint32
 
 // ErrRDTClosed is returned once the RDT channel or its connection has gone.
@@ -74,33 +82,28 @@ func (c *Conn) OpenRDT(ch byte) (*RDT, error) {
 	if _, ok := c.session.(*Session16); !ok {
 		return nil, fmt.Errorf("tutk: rdt is not supported on TUTK %d", c.ver[0])
 	}
-	r := &RDT{
-		conn:    c,
-		ch:      ch,
-		self:    byte(rdtLinks.Add(1)%253 + 1),
-		acks:    make(chan byte, 16),
-		pongs:   make(chan struct{}, 4),
-		chunks:  make(chan []byte, 256),
-		pending: map[byte][]byte{},
-		done:    make(chan struct{}),
-		closed:  make(chan struct{}, 1),
-	}
+	r := newRDT(c, ch, byte(rdtLinks.Add(1)%253+1))
 	c.rdt.Store(r)
 
-	for try := 0; ; try++ {
-		if err := r.send(rdtPing, 0, r.self, nil); err != nil {
+	ping := time.NewTicker(500 * time.Millisecond)
+	defer ping.Stop()
+	give := time.After(5 * time.Second)
+	for {
+		if err := r.send(rdtPing, 0, 0, r.self, nil); err != nil {
 			r.Close()
 			return nil, err
 		}
-		select {
-		case <-r.pongs:
-			if r.peer.Load() == 0 {
-				continue // answered, but the camera's own ping has not come yet
+	wait:
+		for {
+			if r.peer.Load() != 0 && r.answered.Load() {
+				go r.keepalive()
+				return r, nil
 			}
-			go r.keepalive()
-			return r, nil
-		case <-time.After(500 * time.Millisecond):
-			if try == 5 {
+			select {
+			case <-r.ready:
+			case <-ping.C:
+				break wait
+			case <-give:
 				r.Close()
 				return nil, errors.New("tutk: the camera did not answer on the rdt channel")
 			}
@@ -108,15 +111,30 @@ func (c *Conn) OpenRDT(ch byte) (*RDT, error) {
 	}
 }
 
+func newRDT(c *Conn, ch, self byte) *RDT {
+	return &RDT{
+		conn:    c,
+		ch:      ch,
+		self:    self,
+		acks:    make(chan uint32, 16),
+		refused: make(chan uint32, 16),
+		ready:   make(chan struct{}, 4),
+		chunks:  make(chan []byte, 256),
+		pending: map[uint32][]byte{},
+		done:    make(chan struct{}),
+		closed:  make(chan struct{}, 1),
+	}
+}
+
 // Write sends one message, resending until the camera acknowledges it.
 func (r *RDT) Write(payload []byte) error {
 	r.writeMu.Lock()
-	r.dataSeq++
-	seq := r.dataSeq
+	seq := r.sendSeq
+	r.sendSeq++
 	r.writeMu.Unlock()
 
-	for try := 0; try < 6; try++ {
-		if err := r.send(rdtData, seq, byte(r.peer.Load()), payload); err != nil {
+	for tries := byte(1); tries <= 10; tries++ {
+		if err := r.send(rdtData, seq, tries, byte(r.peer.Load()), payload); err != nil {
 			return err
 		}
 		deadline := time.After(700 * time.Millisecond)
@@ -126,6 +144,16 @@ func (r *RDT) Write(payload []byte) error {
 			case acked := <-r.acks:
 				if acked == seq {
 					return nil
+				}
+			case no := <-r.refused:
+				// The camera has not taken the link yet: try again shortly.
+				if no == seq {
+					select {
+					case <-time.After(200 * time.Millisecond):
+					case <-r.done:
+						return ErrRDTClosed
+					}
+					break wait
 				}
 			case <-deadline:
 				break wait
@@ -155,7 +183,7 @@ func (r *RDT) Read(timeout time.Duration) ([]byte, error) {
 func (r *RDT) Close() {
 	r.once.Do(func() {
 		if peer := r.peer.Load(); peer != 0 {
-			_ = r.send(rdtClose, 0, byte(peer), nil)
+			_ = r.send(rdtClose, 0, 0, byte(peer), nil)
 			select {
 			case <-r.closed:
 			case <-time.After(1500 * time.Millisecond):
@@ -172,7 +200,7 @@ func (r *RDT) keepalive() {
 	for {
 		select {
 		case <-tick.C:
-			if r.send(rdtPing, 0, r.self, nil) != nil {
+			if r.send(rdtPing, 0, 0, r.self, nil) != nil {
 				r.Close()
 				return
 			}
@@ -183,21 +211,16 @@ func (r *RDT) keepalive() {
 }
 
 // send wraps one RDT packet in an IOTC session message on the RDT channel.
-func (r *RDT) send(typ, seq, id byte, payload []byte) error {
+func (r *RDT) send(typ byte, seq uint32, tries, id byte, payload []byte) error {
 	select {
 	case <-r.done:
 		return ErrRDTClosed
 	default:
 	}
-	return r.write(typ, seq, id, payload)
+	return r.write(typ, seq, tries, id, payload)
 }
 
-// sendFinal sends even while the link is closing.
-func (r *RDT) sendFinal(typ, id byte) error {
-	return r.write(typ, 0, id, nil)
-}
-
-func (r *RDT) write(typ, seq, id byte, payload []byte) error {
+func (r *RDT) write(typ byte, seq uint32, tries, id byte, payload []byte) error {
 	s16, ok := r.conn.session.(*Session16)
 	if !ok {
 		return ErrRDTClosed
@@ -216,12 +239,27 @@ func (r *RDT) write(typ, seq, id byte, payload []byte) error {
 	pkt[4] = typ
 	pkt[5] = 5
 	binary.LittleEndian.PutUint16(pkt[6:], uint16(len(payload)))
-	pkt[16] = seq
+	binary.LittleEndian.PutUint32(pkt[8:], seq)
+	pkt[16] = tries
 	pkt[17] = id
 	copy(pkt[rdtHeader:], payload)
 
 	_, err := r.conn.Write(msg)
 	return err
+}
+
+func (r *RDT) signal(ch chan uint32, seq uint32) {
+	select {
+	case ch <- seq:
+	default:
+	}
+}
+
+func (r *RDT) wake() {
+	select {
+	case r.ready <- struct{}{}:
+	default:
+	}
 }
 
 // onPacket handles one RDT packet from the camera, on the connection's
@@ -230,33 +268,27 @@ func (r *RDT) onPacket(pkt []byte) {
 	if len(pkt) < rdtHeader || string(pkt[:4]) != rdtMagic {
 		return
 	}
-	seq, id := pkt[16], pkt[17]
+	seq, tries, id := binary.LittleEndian.Uint32(pkt[8:]), pkt[16], pkt[17]
 	switch pkt[4] {
 	case rdtPing:
 		// The camera's ping carries its link id: answer it, and address
 		// everything else to it from now on.
 		r.peer.Store(uint32(id))
-		_ = r.send(rdtPong, 0, id, nil)
-		select {
-		case r.pongs <- struct{}{}:
-		default:
-		}
+		_ = r.send(rdtPong, seq, tries, id, nil)
+		r.wake()
 	case rdtPong:
 		if id == r.self {
-			select {
-			case r.pongs <- struct{}{}:
-			default:
-			}
+			r.answered.Store(true)
+			r.wake()
 		}
 	case rdtAck:
-		select {
-		case r.acks <- seq:
-		default:
-		}
+		r.signal(r.acks, seq)
+	case rdtRefused:
+		r.signal(r.refused, seq)
 	case rdtClose:
 		// Answer the camera's close with ours, which is how libRDTAPIs ends a
 		// link from either side.
-		_ = r.sendFinal(rdtClose, id)
+		_ = r.write(rdtClose, 0, 0, id, nil)
 		select {
 		case r.closed <- struct{}{}:
 		default:
@@ -266,10 +298,12 @@ func (r *RDT) onPacket(pkt []byte) {
 		if rdtHeader+size > len(pkt) {
 			return
 		}
-		_ = r.send(rdtAck, seq, byte(r.peer.Load()), nil)
+		// Every copy is acknowledged, echoing its seq and try count, so a
+		// lost ack is made good by the camera's next resend.
+		_ = r.send(rdtAck, seq, tries, byte(r.peer.Load()), nil)
 		// Ahead of what is expected is kept until the gap fills; behind it
-		// is a resend of something already delivered, acknowledged again.
-		if ahead := seq - r.recvNext; ahead >= 128 {
+		// is a resend of something already delivered.
+		if ahead := seq - r.recvNext; ahead >= 1024 {
 			return
 		}
 		r.pending[seq] = append([]byte(nil), pkt[rdtHeader:rdtHeader+size]...)
