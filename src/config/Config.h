@@ -17,6 +17,12 @@ struct AccountConfig {
     [[nodiscard]] bool valid() const { return !userId.empty() && !token.empty(); }
 };
 
+// The account as one camera's requests should use it: its region swapped for
+// the camera's when the camera lives in another region (local build).
+struct CameraConfig;
+[[nodiscard]] AccountConfig accountForCamera(const AccountConfig& account,
+                                             const CameraConfig& camera);
+
 // One camera tile. A dual-lens camera contributes two of these, sharing an IP
 // but differing in did and channel.
 struct CameraConfig {
@@ -27,6 +33,9 @@ struct CameraConfig {
     std::string channel;   // "" or "0" for the primary lens
     std::string quality;   // "", "auto", "sd", "hd" or "0".."5"
     std::string transport; // "", "udp" or "tcp"
+    // The Xiaomi region the camera lives in, when it is not the account's own
+    // ("cn" for China). Local build: one account can hold devices in several.
+    std::string region;
     bool enabled = true;
     // Whether to ask the camera for audio at all. On by default: an audio
     // stream is a few kilobytes a second next to the video's megabits, and
@@ -170,6 +179,8 @@ enum class UiFont {
 struct AppConfig {
     AccountConfig account;
     std::vector<CameraConfig> cameras;
+    // Regions to list devices from beside the account's own (local build).
+    std::vector<std::string> extraRegions;
     GridLayout layout = GridLayout::Auto;
     bool showCameraControls = true;
     bool alwaysOnTop = false;

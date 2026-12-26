@@ -167,6 +167,8 @@ inline const char* tr(const char* english) {
         {"Font size", "字型大小"},
         {"Format SD card", "格式化記憶卡"},
         {"Formatting", "格式化中"},
+        {"Also list cameras from:", "同時列出這些地區的攝影機："},
+        {"China", "中國"},
         {"Found for your account", "帳號內的攝影機"},
         {"Frame change detection", "畫面變動偵測"},
         {"Full", "已滿"},

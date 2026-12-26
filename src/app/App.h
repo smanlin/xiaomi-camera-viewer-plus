@@ -93,6 +93,7 @@ struct DiscoveredDevice {
     std::string model;
     std::string ip;
     std::string mac;
+    std::string region; // where Xiaomi listed it (local build)
 };
 
 struct WindowsFontOption {

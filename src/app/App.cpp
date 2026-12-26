@@ -1632,6 +1632,7 @@ void App::pumpTasks() {
                     entry.value("model", std::string{}),
                     entry.value("ip", std::string{}),
                     entry.value("mac", std::string{}),
+                    entry.value("region", std::string{}),
                 });
             }
             deviceError_.clear();
@@ -1834,8 +1835,10 @@ void App::refreshDevices() {
     deviceError_.clear();
 
     const std::string userId = config_.account.userId;
-    deviceTask_.start([userId] {
-        Json response = Bridge::instance().call("device.list", Json{{"user_id", userId}});
+    const std::vector<std::string> regions = config_.extraRegions;
+    deviceTask_.start([userId, regions] {
+        Json response = Bridge::instance().call(
+            "device.list", Json{{"user_id", userId}, {"regions", regions}});
         response["_requested_user_id"] = userId;
         return response;
     });
@@ -1940,6 +1943,11 @@ void App::addCamera(const DiscoveredDevice& device, const std::string& channel) 
     camera.channel = channel;
     camera.quality = "hd";
     camera.enabled = true;
+    // Only a camera from another region keeps one; the account's own stays
+    // empty so the account's region keeps applying if it is changed.
+    if (device.region != config_.account.region) {
+        camera.region = device.region;
+    }
 
     config_.cameras.push_back(camera);
     config_.save();
@@ -1949,12 +1957,13 @@ void App::addCamera(const DiscoveredDevice& device, const std::string& channel) 
     auto stream = std::make_unique<CameraStream>();
     stream->config = camera;
     stream->worker = std::make_unique<StreamWorker>();
-    stream->miot = std::make_unique<MiotClient>(config_.account, camera.did, camera.model);
+    stream->miot = std::make_unique<MiotClient>(accountForCamera(config_.account, camera), camera.did,
+                                                camera.model);
     if (camera.enabled) {
         if (cameraDiagnostics_.busy() && camera.did == diagnosticCameraDid_) {
             diagnosticResumeCameras_.push_back(camera);
         } else {
-            stream->worker->start(gpu_, camera, config_.account);
+            stream->worker->start(gpu_, camera, accountForCamera(config_.account, camera));
         }
     }
     attachGlobalRecorder(*stream);
@@ -2036,9 +2045,10 @@ void App::startStreams() {
         auto stream = std::make_unique<CameraStream>();
         stream->config = camera;
         stream->worker = std::make_unique<StreamWorker>();
-        stream->miot = std::make_unique<MiotClient>(config_.account, camera.did, camera.model);
+        stream->miot = std::make_unique<MiotClient>(accountForCamera(config_.account, camera), camera.did,
+                                                camera.model);
         if (camera.enabled) {
-            stream->worker->start(gpu_, camera, config_.account);
+            stream->worker->start(gpu_, camera, accountForCamera(config_.account, camera));
         }
         attachGlobalRecorder(*stream);
         streams_.push_back(std::move(stream));
@@ -2074,7 +2084,7 @@ void App::restartStream(CameraStream& stream) {
     }
     stream.texture.reset();
     if (stream.config.enabled) {
-        stream.worker->start(gpu_, stream.config, config_.account);
+        stream.worker->start(gpu_, stream.config, accountForCamera(config_.account, stream.config));
     }
 }
 
@@ -2478,7 +2488,7 @@ void App::openSdPlayback(size_t cameraIndex) {
 
     XV_INFO("opening the card on {}", camera.label());
     sdTexture_.reset();
-    sdPlayer_.open(gpu_, camera, config_.account);
+    sdPlayer_.open(gpu_, camera, accountForCamera(config_.account, camera));
     screen_ = Screen::SdCard;
 }
 
@@ -2528,7 +2538,8 @@ void App::loadSettingsFor(CameraStream& stream) {
 
     if (!stream.miot) {
         stream.miot =
-            std::make_unique<MiotClient>(config_.account, stream.config.did, stream.config.model);
+            std::make_unique<MiotClient>(accountForCamera(config_.account, stream.config),
+                                         stream.config.did, stream.config.model);
     }
 
     stream.miotBusyLabel = "Reading settings";

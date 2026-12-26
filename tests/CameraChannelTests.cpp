@@ -87,6 +87,17 @@ int main() {
         assert(!cw400.fastSpeeds);
     }
 
+    // A camera from another region carries it; the account's own does not.
+    {
+        xv::AccountConfig account{"1", "tw", "t"};
+        xv::CameraConfig own;
+        assert(xv::accountForCamera(account, own).region == "tw");
+        xv::CameraConfig lock;
+        lock.region = "cn";
+        assert(xv::accountForCamera(account, lock).region == "cn");
+        assert(xv::accountForCamera(account, lock).userId == "1");
+    }
+
     // mijia.camera.v1 (local build): legacy SD playback, events from the cloud.
     assert(supportsSdPlayback("mijia.camera.v1"));
     assert(!hasMotor("mijia.camera.v1"));

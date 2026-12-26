@@ -375,6 +375,7 @@ bool SdPlayer::reconnect() {
 bool SdPlayer::openSession() {
     Json request{
         {"user_id", account_.userId},
+        {"region", account_.region},
         {"did", camera_.did},
         {"model", camera_.model},
         {"ip", camera_.ip},
@@ -715,6 +716,7 @@ void SdPlayer::loadEventDay(const std::string& day) {
         isMijiaV1(camera_.model)
             ? Bridge::instance().call("camera.events", Json{
                                                            {"user_id", account_.userId},
+                                                           {"region", account_.region},
                                                            {"did", camera_.did},
                                                            {"model", camera_.model},
                                                            {"day", day},

@@ -135,6 +135,7 @@ bool StreamWorker::session(D3D11Context& gpu) {
 
     Json request{
         {"user_id", account_.userId},
+        {"region", account_.region},
         {"did", camera_.did},
         {"model", camera_.model},
         {"ip", camera_.ip},

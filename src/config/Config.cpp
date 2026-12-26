@@ -169,6 +169,14 @@ bool isPtz2kPro(const std::string& model) {
     return model == "chuangmi.camera.021a04";
 }
 
+AccountConfig accountForCamera(const AccountConfig& account, const CameraConfig& camera) {
+    AccountConfig copy = account;
+    if (!camera.region.empty()) {
+        copy.region = camera.region;
+    }
+    return copy;
+}
+
 bool isMijiaV1(const std::string& model) {
     return model == "mijia.camera.v1";
 }
@@ -335,6 +343,7 @@ AppConfig AppConfig::load(const std::filesystem::path& path) {
             camera.channel = entry.value("channel", std::string{});
             camera.quality = entry.value("quality", std::string{});
             camera.transport = entry.value("transport", std::string{});
+            camera.region = entry.value("region", std::string{});
             camera.enabled = entry.value("enabled", true);
             camera.audio = version >= kAudioVersion ? entry.value("audio", true) : true;
             if (!camera.did.empty()) {
@@ -366,6 +375,13 @@ AppConfig AppConfig::load(const std::filesystem::path& path) {
         config.uiFontSize = kDefaultUiFontSize;
     }
     config.uiChinese = root.value("ui_chinese", true);
+    if (const auto it = root.find("extra_regions"); it != root.end() && it->is_array()) {
+        for (const auto& region : *it) {
+            if (region.is_string() && !region.get<std::string>().empty()) {
+                config.extraRegions.push_back(region.get<std::string>());
+            }
+        }
+    }
     config.autoUpdateCheck = root.value("auto_update_check", false);
     config.liveViewZoom = root.value("live_view_zoom", 2.0f);
     if (!std::isfinite(config.liveViewZoom) || config.liveViewZoom < 1.0f) {
@@ -405,11 +421,13 @@ bool AppConfig::save(const std::filesystem::path& path) const {
             {"channel", camera.channel},
             {"quality", camera.quality},
             {"transport", camera.transport},
+            {"region", camera.region},
             {"enabled", camera.enabled},
             {"audio", camera.audio},
         });
     }
     root["cameras"] = std::move(list);
+    root["extra_regions"] = extraRegions;
     root["version"] = kConfigVersion;
     root["layout"] = static_cast<int>(layout);
     root["show_camera_controls"] = showCameraControls;

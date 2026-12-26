@@ -740,6 +740,7 @@ Json miioCall(const AccountConfig& account, const std::string& did, const char* 
     const Json response = Bridge::instance().call(
         "cloud.raw", Json{
                          {"user_id", account.userId},
+                         {"region", account.region},
                          {"path", "/home/rpc/" + did},
                          {"params", Json{{"method", method}, {"params", params}}.dump()},
                      });
@@ -882,6 +883,7 @@ bool MiotClient::refresh(std::string& error) {
 
     const Json response = Bridge::instance().call("miot.get", Json{
                                                                   {"user_id", account_.userId},
+                                                                  {"region", account_.region},
                                                                   {"did", did_},
                                                                   {"props", props},
                                                               });
@@ -951,6 +953,7 @@ bool MiotClient::write(const MiotProperty& property, const Json& value, std::str
     const Json response = Bridge::instance().call(
         "miot.set", Json{
                         {"user_id", account_.userId},
+                        {"region", account_.region},
                         {"did", did_},
                         {"props", Json::array({Json{{"siid", property.siid},
                                                     {"piid", property.piid},
@@ -1039,6 +1042,7 @@ bool MiotClient::invoke(const MiotAction& action, std::string& error) {
 
     const Json response = Bridge::instance().call("miot.action", Json{
                                                                      {"user_id", account_.userId},
+                                                                     {"region", account_.region},
                                                                      {"did", did_},
                                                                      {"siid", action.siid},
                                                                      {"aiid", action.aiid},

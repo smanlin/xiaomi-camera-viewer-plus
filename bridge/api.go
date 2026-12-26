@@ -241,6 +241,9 @@ func handleAccountForget(request []byte) []byte {
 func handleDeviceList(request []byte) []byte {
 	var req struct {
 		UserID string `json:"user_id"`
+		// Further regions to list devices from, beside the account's own
+		// (local build). Each device carries the region it was found in.
+		Regions []string `json:"regions"`
 	}
 	if err := json.Unmarshal(request, &req); err != nil {
 		return errResponse(err)
@@ -257,22 +260,55 @@ func handleDeviceList(request []byte) []byte {
 	}
 
 	list := make([]map[string]any, 0, len(devices))
-	for _, d := range devices {
+	seen := map[string]bool{}
+	add := func(d *cloud.Device, region string) {
+		if seen[d.Did] {
+			return
+		}
+		seen[d.Did] = true
 		list = append(list, map[string]any{
-			"did":   d.Did,
-			"name":  d.Name,
-			"model": d.Model,
-			"ip":    d.IP,
-			"mac":   d.MAC,
+			"did":    d.Did,
+			"name":   d.Name,
+			"model":  d.Model,
+			"ip":     d.IP,
+			"mac":    d.MAC,
+			"region": region,
 		})
+	}
+	for _, d := range devices {
+		add(d, acc.Region)
+	}
+	for _, region := range req.Regions {
+		if region == "" || region == acc.Region {
+			continue
+		}
+		more, err := acc.InRegion(region).Devices()
+		if err != nil {
+			log.Printf("bridge: devices in region %s: %v", region, err)
+			continue
+		}
+		for _, d := range more {
+			add(d, region)
+		}
 	}
 
 	return okResponse(map[string]any{"devices": list})
 }
 
+// accountFor is the account to use for a device in region, empty meaning the
+// account's own (local build: devices can live in several regions).
+func accountFor(userID, region string) (*cloud.Account, error) {
+	acc, err := registry.Get(userID)
+	if err != nil {
+		return nil, err
+	}
+	return acc.InRegion(region), nil
+}
+
 func handleDeviceDiagnostics(request []byte) []byte {
 	var req struct {
 		UserID string `json:"user_id"`
+		Region string `json:"region"`
 		Did    string `json:"did"`
 	}
 	if err := json.Unmarshal(request, &req); err != nil {
@@ -281,7 +317,7 @@ func handleDeviceDiagnostics(request []byte) []byte {
 	if req.Did == "" {
 		return errString("bridge: did is required")
 	}
-	acc, err := registry.Get(req.UserID)
+	acc, err := accountFor(req.UserID, req.Region)
 	if err != nil {
 		return errResponse(err)
 	}
@@ -305,6 +341,7 @@ func transportDiagnostics(session *cloud.MissSession) []byte {
 
 type miotRequest struct {
 	UserID string `json:"user_id"`
+	Region string `json:"region"`
 	Did    string `json:"did"`
 	Props  []struct {
 		Siid  int `json:"siid"`
@@ -332,7 +369,7 @@ func parseMiot(request []byte) (*cloud.Account, *miotRequest, error) {
 	if req.Did == "" {
 		return nil, nil, errors.New("bridge: did is required")
 	}
-	acc, err := registry.Get(req.UserID)
+	acc, err := accountFor(req.UserID, req.Region)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -345,6 +382,7 @@ func parseMiot(request []byte) (*cloud.Account, *miotRequest, error) {
 func handleCloudRaw(request []byte) []byte {
 	var req struct {
 		UserID string `json:"user_id"`
+		Region string `json:"region"`
 		Path   string `json:"path"`
 		Params string `json:"params"`
 	}
@@ -355,7 +393,7 @@ func handleCloudRaw(request []byte) []byte {
 		return errString("bridge: path is required")
 	}
 
-	acc, err := registry.Get(req.UserID)
+	acc, err := accountFor(req.UserID, req.Region)
 	if err != nil {
 		return errResponse(err)
 	}
@@ -374,6 +412,7 @@ func handleCloudRaw(request []byte) []byte {
 func handleCameraEvents(request []byte) []byte {
 	var req struct {
 		UserID string `json:"user_id"`
+		Region string `json:"region"`
 		Did    string `json:"did"`
 		Model  string `json:"model"`
 		Day    string `json:"day"` // YYYYMMDD, local
@@ -385,7 +424,7 @@ func handleCameraEvents(request []byte) []byte {
 	if err != nil || req.Did == "" {
 		return errString("bridge: did and a YYYYMMDD day are required")
 	}
-	acc, err := registry.Get(req.UserID)
+	acc, err := accountFor(req.UserID, req.Region)
 	if err != nil {
 		return errResponse(err)
 	}
@@ -472,6 +511,7 @@ func handleMiotAction(request []byte) []byte {
 
 type openRequest struct {
 	UserID    string `json:"user_id"`
+	Region    string `json:"region"`
 	Did       string `json:"did"`
 	Model     string `json:"model"`
 	IP        string `json:"ip"`
@@ -491,7 +531,7 @@ func openStream(request []byte) (*stream.Session, []byte) {
 		return nil, errString("bridge: did is required")
 	}
 
-	acc, err := registry.Get(req.UserID)
+	acc, err := accountFor(req.UserID, req.Region)
 	if err != nil {
 		return nil, errResponse(err)
 	}

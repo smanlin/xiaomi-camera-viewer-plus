@@ -31,6 +31,16 @@ type Account struct {
 	cloud *Cloud
 }
 
+// InRegion is the same signed-in account talking to another region's servers.
+// One Mi account holds devices in several regions, and the session it signed
+// in with is valid in all of them; only the API host differs. Local build only.
+func (a *Account) InRegion(region string) *Account {
+	if region == "" || region == a.Region {
+		return a
+	}
+	return &Account{UserID: a.UserID, Region: region, Token: a.Token, cloud: a.cloud}
+}
+
 func (a *Account) request(apiURL, params string) ([]byte, error) {
 	return a.cloud.Request(GetBaseURL(a.Region), apiURL, params, nil)
 }
@@ -47,7 +57,15 @@ type Device struct {
 // IsCamera reports whether a device exposes a video stream. Doorbells use the
 // `.cateye.` infix rather than `.camera.`.
 func (d *Device) IsCamera() bool {
-	return strings.Contains(d.Model, ".camera.") || strings.Contains(d.Model, ".cateye.")
+	return strings.Contains(d.Model, ".camera.") || strings.Contains(d.Model, ".cateye.") ||
+		IsLockCamera(d.Model)
+}
+
+// IsLockCamera reports door locks with a peephole camera that streams over
+// MISS like a camera. loock.lock.fcl201 was measured: CS2 over UDP, H.265
+// 2048x1536 and 8 kHz PCMA, no wake-up needed. Local build only.
+func IsLockCamera(model string) bool {
+	return model == "loock.lock.fcl201"
 }
 
 // Devices returns cameras owned by the account and shared with it.

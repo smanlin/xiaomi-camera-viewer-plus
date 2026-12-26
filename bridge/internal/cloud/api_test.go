@@ -91,3 +91,26 @@ func TestBusinessBaseURL(t *testing.T) {
 		}
 	}
 }
+
+func TestInRegionSharesTheSession(t *testing.T) {
+	a := &Account{UserID: "1", Region: "tw", Token: "t", cloud: &Cloud{}}
+	if a.InRegion("") != a || a.InRegion("tw") != a {
+		t.Fatal("same region should be the same account")
+	}
+	cn := a.InRegion("cn")
+	if cn == a || cn.Region != "cn" || cn.UserID != "1" || cn.cloud != a.cloud {
+		t.Fatalf("InRegion(cn) = %+v", cn)
+	}
+	if GetBaseURL(cn.Region) != "https://api.io.mi.com/app" {
+		t.Fatal("cn must use the China host")
+	}
+}
+
+func TestLockCameraIsListed(t *testing.T) {
+	if !(&Device{Model: "loock.lock.fcl201"}).IsCamera() {
+		t.Fatal("the Loock peephole lock should be listed as a camera")
+	}
+	if (&Device{Model: "loock.lock.v16"}).IsCamera() {
+		t.Fatal("a lock without a measured camera should not be")
+	}
+}

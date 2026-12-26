@@ -3,6 +3,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <string>
@@ -181,8 +182,43 @@ void drawConfiguredCameras(App& app) {
     }
 }
 
+// Further regions to list devices from (local build). One Mi account can hold
+// devices in several regions, such as a lock set up while Mi Home was on China.
+void drawExtraRegions(App& app) {
+    struct Region {
+        const char* code;
+        const char* label;
+    };
+    static constexpr Region kRegions[] = {
+        {"cn", "China"},   {"de", "Europe"}, {"us", "United States"}, {"sg", "Singapore"},
+        {"tw", "Taiwan"},  {"ru", "Russia"}, {"i2", "India"},
+    };
+    const std::string own = app.config().account.region.empty() ? "cn" : app.config().account.region;
+
+    ImGui::TextColored(theme::kMuted, "%s", i18n::tr("Also list cameras from:"));
+    for (const auto& region : kRegions) {
+        if (own == region.code) {
+            continue;
+        }
+        auto& extra = app.config().extraRegions;
+        const auto it = std::find(extra.begin(), extra.end(), region.code);
+        bool on = it != extra.end();
+        ImGui::SameLine();
+        if (ImGui::Checkbox(i18n::tr(region.label), &on)) {
+            if (on) {
+                extra.push_back(region.code);
+            } else {
+                extra.erase(std::find(extra.begin(), extra.end(), region.code));
+            }
+            app.config().save();
+            app.refreshDevices();
+        }
+    }
+}
+
 void drawDiscoveredDevices(App& app) {
     ImGui::SeparatorText(i18n::tr("Found for your account"));
+    drawExtraRegions(app);
 
     if (app.devicesBusy()) {
         ImGui::TextColored(theme::kPending, i18n::tr("Asking Xiaomi for your devices..."));
@@ -228,7 +264,11 @@ void drawDiscoveredDevices(App& app) {
 
         ImGui::TableSetColumnIndex(1);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(theme::kMuted, "%s", device.model.c_str());
+        if (!device.region.empty() && device.region != app.config().account.region) {
+            ImGui::TextColored(theme::kMuted, "%s  [%s]", device.model.c_str(), device.region.c_str());
+        } else {
+            ImGui::TextColored(theme::kMuted, "%s", device.model.c_str());
+        }
 
         ImGui::TableSetColumnIndex(2);
         ImGui::AlignTextToFramePadding();
