@@ -125,6 +125,8 @@ int main() {
         const MiotProperty* total = property(v1, "sd-total");
         assert(total != nullptr && total->unit == MiotUnit::Kibibytes);
         assert(property(v1, "sd-free") != nullptr);
+        assert(property(v1, "motion-detection") != nullptr && property(v1, "motion-alerts") != nullptr);
+        assert(property(v1, "band-nearby") != nullptr);
         assert(cameraActions("mijia.camera.v1").size() == 3);
         assert(action(cameraActions("mijia.camera.v1"), "sd-format")->destructive);
         assert(action(cameraActions("mijia.camera.v1"), "restart-device") != nullptr);

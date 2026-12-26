@@ -1,5 +1,6 @@
 #include "cloud/Miot.h"
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
@@ -628,6 +629,13 @@ const std::vector<MiotProperty> kMijiaV1Properties = {
     {"sd-total", "SD total (KB)", "Recording", 4, 2, MiotType::Int, false},
     {"sd-free", "SD free (KB)", "Recording", 4, 3, MiotType::Int, false},
     {"sd-used", "SD used (KB)", "Recording", 4, 4, MiotType::Int, false},
+    // From getAlarmConfig rather than get_prop; see kAlarmSiid.
+    {"motion-detection", "Motion detection", "Detection", 5, 1, MiotType::Bool, true, 0, 0, 1, {},
+     "Turning it on uses Mi Home's default hours, 08:00 to 20:00. Change the hours in Mi Home."},
+    {"motion-alerts", "Motion alerts", "Detection", 5, 2, MiotType::Bool, true, 0, 0, 1, {},
+     "Whether Mi Home sends a notification when motion is detected."},
+    {"band-nearby", "Sleep when your band is near", "Detection", 6, 1, MiotType::Bool, true, 0, 0, 1,
+     {}, "Turns the camera off while the band chosen in Mi Home is nearby. Choose the band in Mi Home."},
 };
 
 const std::vector<MiotAction> kMijiaV1Actions = {
@@ -676,7 +684,16 @@ const MiioProperty kMijiaV1Miio[] = {
     {3, 1, "light", "set_light", MiioKind::OnOff},
     {2, 7, "motion_record", "set_motion_record", MiioKind::Record},
     {4, 1, "sdcard_status", nullptr, MiioKind::Number},
+    {6, 1, "band_nearby", "set_band_nearby", MiioKind::OnOff},
 };
+
+// getAlarmConfig answers [mode, 1, start hour, start minute, end hour, end
+// minute, alerts, interval] on the v1; mode 0 is off. setAlarmConfig takes the
+// same array back. These two properties are read from and written into it.
+constexpr int kAlarmSiid = 5;
+constexpr int kAlarmModePiid = 1;
+constexpr int kAlarmAlertsPiid = 2;
+constexpr size_t kAlarmFields = 8;
 
 const MiioProperty* miioProperty(int siid, int piid) {
     for (const auto& property : kMijiaV1Miio) {
@@ -1072,7 +1089,9 @@ bool MiotClient::refreshMiio(std::string& error) {
 
     // Card capacity: total, recordings and free space, as decimal strings in
     // bytes. Only worth a second call when there is a card to ask about.
-    const bool cardReady = !values.empty() && values.back().present && values.back().asInt() == 0;
+    const auto card = std::find_if(values.begin(), values.end(),
+                                   [](const MiotValue& v) { return v.siid == 4 && v.piid == 1; });
+    const bool cardReady = card != values.end() && card->present && card->asInt() == 0;
     std::string storageError;
     const Json storage =
         cardReady ? miioCall(account_, did_, "sd_storge", Json::array(), storageError) : Json();
@@ -1103,14 +1122,38 @@ bool MiotClient::refreshMiio(std::string& error) {
         values.push_back(std::move(value));
     }
 
+    std::string alarmError;
+    Json alarm = miioCall(account_, did_, "getAlarmConfig", Json::array(), alarmError);
+    const bool alarmKnown = alarm.is_array() && alarm.size() == kAlarmFields;
+    if (!alarmKnown) {
+        alarm = Json();
+    }
+    for (const int piid : {kAlarmModePiid, kAlarmAlertsPiid}) {
+        MiotValue value;
+        value.siid = kAlarmSiid;
+        value.piid = piid;
+        value.present = alarmKnown;
+        value.code = alarmKnown ? 0 : -1;
+        if (alarmKnown) {
+            const Json& field = alarm[piid == kAlarmModePiid ? 0 : 6];
+            value.value = field.is_number() && field.get<int>() != 0;
+        }
+        values.push_back(std::move(value));
+    }
+
     {
         const std::scoped_lock lock(mutex_);
         values_ = std::move(values);
+        alarm_ = std::move(alarm);
     }
     return true;
 }
 
 bool MiotClient::writeMiio(const MiotProperty& property, const Json& value, std::string& error) {
+    if (property.siid == kAlarmSiid) {
+        return writeAlarm(property.piid, value.is_boolean() && value.get<bool>(), error);
+    }
+
     const MiioProperty* miio = miioProperty(property.siid, property.piid);
     if (miio == nullptr || miio->setter == nullptr) {
         error = "this setting cannot be changed";
@@ -1129,6 +1172,36 @@ bool MiotClient::writeMiio(const MiotProperty& property, const Json& value, std:
         error = "the camera refused the setting: " + result.dump();
         return false;
     }
+    return true;
+}
+
+bool MiotClient::writeAlarm(int piid, bool on, std::string& error) {
+    Json alarm;
+    {
+        const std::scoped_lock lock(mutex_);
+        alarm = alarm_;
+    }
+    if (!alarm.is_array() || alarm.size() != kAlarmFields) {
+        error = "the camera's alarm settings are not known yet";
+        return false;
+    }
+
+    if (piid == kAlarmModePiid) {
+        // What Mi Home sends: on is daytime hours with alerts, off keeps the
+        // hours and stops alerts.
+        alarm = on ? Json::array({2, 1, 8, 0, 20, 0, 1, alarm[7]})
+                   : Json::array({0, 1, alarm[2], alarm[3], alarm[4], alarm[5], 0, alarm[7]});
+    } else {
+        alarm[6] = on ? 1 : 0;
+    }
+
+    // Mi Home only checks that the call succeeded; the read-back after the
+    // write is what confirms the camera took it.
+    const Json result = miioCall(account_, did_, "setAlarmConfig", alarm, error);
+    if (!error.empty()) {
+        return false;
+    }
+    XV_INFO("setAlarmConfig {} -> {}", alarm.dump(), result.dump());
     return true;
 }
 

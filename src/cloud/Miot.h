@@ -114,6 +114,7 @@ private:
     // The miio path for cameras without MIoT properties; see Miot.cpp.
     bool refreshMiio(std::string& error);
     bool writeMiio(const MiotProperty& property, const Json& value, std::string& error);
+    bool writeAlarm(int piid, bool on, std::string& error);
 
     AccountConfig account_;
     std::string did_;
@@ -121,6 +122,8 @@ private:
 
     mutable std::mutex mutex_;
     std::vector<MiotValue> values_;
+    // The v1's last getAlarmConfig array, kept so a write changes one field.
+    Json alarm_;
 };
 
 } // namespace xv
