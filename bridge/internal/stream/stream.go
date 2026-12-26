@@ -16,6 +16,7 @@ import (
 
 	"github.com/spec8472/xiaomi-viewer/bridge/internal/miss"
 	"github.com/spec8472/xiaomi-viewer/bridge/internal/recordings"
+	"github.com/spec8472/xiaomi-viewer/bridge/internal/tutk"
 )
 
 // Frame kinds and codecs, matching the XMB_* constants in include/xmbridge.h.
@@ -91,6 +92,10 @@ type reply struct {
 type Session struct {
 	client *miss.Client
 	shared *sharedPhysical
+
+	// Set instead of client for a pre-MISS camera; see legacy.go.
+	legacy    *tutk.Conn
+	legacyKey []byte
 
 	// Whether this session asked the camera for audio, which is what makes the
 	// silence of an audio-less session worth acting on.
@@ -916,6 +921,10 @@ func (s *Session) armDeadline() {
 }
 
 func (s *Session) applyDeadlineLocked() {
+	if s.legacy != nil {
+		s.legacyDeadline(time.Now().Add(10 * time.Second))
+		return
+	}
 	if s.paused {
 		_ = s.client.SetDeadline(time.Time{})
 		return
@@ -1047,6 +1056,10 @@ func (s *Session) Close() {
 		close(s.done)
 		if s.shared != nil {
 			s.shared.detach(s)
+			return
+		}
+		if s.legacy != nil {
+			s.closeLegacy()
 			return
 		}
 		_ = s.client.StopMedia()

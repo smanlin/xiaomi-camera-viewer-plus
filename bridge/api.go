@@ -438,6 +438,11 @@ func openStream(request []byte) (*stream.Session, []byte) {
 	// Check the transport before connecting or searching for a CS2 reply.
 	sess, err := acc.MissVendor(req.Did)
 	if err != nil {
+		// A camera on pre-MISS firmware has no vendor to offer. The models
+		// known to stream over legacy TUTK are opened that way instead.
+		if cloud.IsNoMissVendor(err) && stream.LegacySupported(req.Model) {
+			return openLegacyStream(acc, req)
+		}
 		return nil, errResponse(err)
 	}
 	if sess.Vendor != "cs2" {
@@ -488,6 +493,40 @@ func openStream(request []byte) (*stream.Session, []byte) {
 	}
 
 	return s, streamOpenResponse(s, sess.Vendor, host, dual)
+}
+
+// openLegacyStream opens a pre-MISS camera over TUTK. There is no CS2 LAN
+// discovery to fall back on, so the address the cloud reports is used as is.
+func openLegacyStream(acc *cloud.Account, req openRequest) (*stream.Session, []byte) {
+	dev, err := lookupCamera(acc, req.Did)
+	if err != nil {
+		return nil, errResponse(err)
+	}
+	if !hasAddress(dev.IP) {
+		return nil, errString("bridge: the cloud reports no LAN address for %s", req.Did)
+	}
+
+	pass, err := acc.DevicePass(req.Did)
+	if err != nil {
+		return nil, errResponse(err)
+	}
+
+	s, err := stream.OpenLegacy(stream.LegacyConfig{
+		Host:          dev.IP,
+		UID:           pass.UID,
+		Model:         req.Model,
+		Quality:       req.Quality,
+		Audio:         req.Audio,
+		DevicePublic:  pass.DevicePublic,
+		ClientPublic:  pass.ClientPublic,
+		ClientPrivate: pass.ClientPrivate,
+		Sign:          pass.Sign,
+	})
+	if err != nil {
+		return nil, errString("bridge: vendor tutk (legacy): %s", err)
+	}
+
+	return s, streamOpenResponse(s, "tutk-legacy", dev.IP, false)
 }
 
 func connectCamera(cloudIP string, open func(string) (*stream.Session, error),
@@ -637,6 +676,15 @@ func handleStreamCommand(s *stream.Session, request []byte) []byte {
 	}
 	if err := json.Unmarshal(request, &req); err != nil {
 		return errResponse(err)
+	}
+
+	// A legacy session carries live media only; everything else needs MISS.
+	if s.IsLegacy() {
+		switch req.Method {
+		case "stats", "replies", "media.headers":
+		default:
+			return errResponse(stream.ErrLegacyUnsupported)
+		}
 	}
 
 	switch req.Method {

@@ -27,12 +27,20 @@ Selected CS2 fixes were also ported from later upstream commits:
 | `internal/cloud/api.go` | `internal/xiaomi/xiaomi.go` (cloud request helpers) |
 | `internal/miss/client.go` | `pkg/xiaomi/miss/client.go` |
 | `internal/miss/cs2/conn.go` | `pkg/xiaomi/miss/cs2/conn.go` |
+| `internal/tutk/*.go` | `pkg/tutk/` at `v1.11.0`, without `frame.go` and `dtls/` (local build only) |
+| `internal/stream/legacy.go` | `pkg/xiaomi/legacy/client.go` (signed login, JSON commands, `DecodeVideo`) (local build only) |
 
 ## What was changed
 
 - `core.RandString` was inlined so the bridge does not pull in `pkg/core`.
 - The TUTK and legacy-protocol paths were dropped. They serve pre-2020 cameras;
   the CW400 and CW500 both negotiate the CS2 transport.
+  (Local build only: TUTK and the legacy live view are back for
+  `mijia.camera.v1` on pre-MISS firmware. `pkg/tutk` is taken without
+  `frame.go` and `dtls/`, which only Wyze and TUTK 25 DTLS sessions use, so the
+  bridge gains no new module dependency. The v1 uses the `chuangmi.camera.v2`
+  JSON command set with the Aqara G2's partial video encryption, and 8 kHz PCMA
+  audio under codec byte 1.)
 - The Dafang/Xiaofang special cases were dropped with TUTK, since their video
   commands are encoded as TUTK ICAM payloads.
 - Pan and tilt were added to the MISS client. Upstream declares the command IDs

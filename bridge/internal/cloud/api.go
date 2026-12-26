@@ -207,6 +207,62 @@ func (a *Account) MissVendor(did string) (*MissSession, error) {
 	}, nil
 }
 
+// noMissVendor is what miss_get_vendor answers for a camera whose firmware
+// predates MISS. Such a camera is reached over TUTK with DevicePass instead.
+const noMissVendor = "no available vendor support"
+
+// IsNoMissVendor reports whether err is miss_get_vendor's answer for a camera
+// that has no MISS transport at all.
+func IsNoMissVendor(err error) bool {
+	return err != nil && strings.Contains(err.Error(), noMissVendor)
+}
+
+// LegacySession is what a pre-MISS camera needs: its TUTK peer id and the key
+// material for the signed, encrypted login that legacy firmware accepts.
+type LegacySession struct {
+	UID           string
+	DevicePublic  string
+	ClientPublic  string
+	ClientPrivate string
+	Sign          string
+}
+
+// DevicePass negotiates a legacy (pre-MISS) session for one device. Taken
+// from go2rtc's getLegacyURL; only the signed form is returned, because the
+// unsigned password login is for models this bridge does not handle.
+func (a *Account) DevicePass(did string) (*LegacySession, error) {
+	clientPublic, clientPrivate, err := crypto.GenerateKey()
+	if err != nil {
+		return nil, err
+	}
+
+	params := fmt.Sprintf(`{"did":"%s","toSignAppData":"%x"}`, did, clientPublic)
+	res, err := a.request("/device/devicepass", params)
+	if err != nil {
+		return nil, err
+	}
+
+	var v struct {
+		UID       string `json:"p2p_id"`
+		PublicKey string `json:"p2p_dev_public_key"`
+		Sign      string `json:"signForAppData"`
+	}
+	if err = json.Unmarshal(res, &v); err != nil {
+		return nil, err
+	}
+	if v.UID == "" || v.PublicKey == "" || v.Sign == "" {
+		return nil, fmt.Errorf("cloud: devicepass returned no signed login for %s", did)
+	}
+
+	return &LegacySession{
+		UID:           v.UID,
+		DevicePublic:  v.PublicKey,
+		ClientPublic:  hex.EncodeToString(clientPublic),
+		ClientPrivate: hex.EncodeToString(clientPrivate),
+		Sign:          v.Sign,
+	}, nil
+}
+
 func vendorName(i byte) string {
 	switch i {
 	case 1:
