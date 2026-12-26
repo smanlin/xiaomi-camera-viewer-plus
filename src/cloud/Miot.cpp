@@ -633,7 +633,24 @@ const std::vector<MiotProperty> kMijiaV1Properties = {
 const std::vector<MiotAction> kMijiaV1Actions = {
     {"restart-device", "Restart camera", "Maintenance", 2, 2, true,
      "The camera will be offline for around a minute."},
+    {"sd-format", "Format SD card", "Maintenance", 4, 1, true,
+     "Erases every recording on the card. This cannot be undone."},
+    {"sd-eject", "Eject SD card", "Maintenance", 4, 2, false},
 };
+
+// The miio call behind each action, by action key.
+const char* miioAction(std::string_view key) {
+    if (key == "restart-device") {
+        return "restart_device";
+    }
+    if (key == "sd-format") {
+        return "sd_format";
+    }
+    if (key == "sd-eject") {
+        return "sd_umount";
+    }
+    return nullptr;
+}
 
 enum class MiioKind {
     OnOff,  // "on" / "off" <-> true / false
@@ -993,11 +1010,12 @@ bool MiotClient::verify(const MiotProperty& property, const Json& value, std::st
 
 bool MiotClient::invoke(const MiotAction& action, std::string& error) {
     if (isMijiaV1(model_)) {
-        if (std::string_view(action.key) != "restart-device") {
+        const char* method = miioAction(action.key);
+        if (method == nullptr) {
             error = "not available on this camera";
             return false;
         }
-        const Json result = miioCall(account_, did_, "restart_device", Json::array(), error);
+        const Json result = miioCall(account_, did_, method, Json::array(), error);
         if (!error.empty()) {
             XV_WARN("could not invoke {}: {}", action.key, error);
             return false;
