@@ -299,6 +299,14 @@ func (s *Session) legacyPlay(start, end int64, opt recordings.PlaybackOptions) (
 	if err != nil || !covering.Found() || covering.Start <= 0 {
 		return covering, err
 	}
+	// The clip before the one that covers target, as when target is a clip's
+	// own start: ask for target itself, which answers the next clip.
+	if target-covering.Start >= int64(covering.Duration) {
+		covering, err = s.legacyPlayback(request(target, 0))
+		if err != nil || !covering.Found() || covering.Start <= 0 {
+			return covering, err
+		}
+	}
 	offset := target - covering.Start
 	if offset <= legacySeekSlack || offset >= int64(covering.Duration) {
 		return covering, nil // already at (or past, after a gap) the moment
@@ -411,20 +419,26 @@ const legacyClipSlack = 4
 // legacyProbeSteps bounds each phase of legacyCatalogue's search.
 const legacyProbeSteps = 16
 
-// legacyClips lays clips of legacyClipSeconds from oldest up to the last one
-// that has finished by now, restarting the grid at newest in case the camera
-// was restarted in between and its clip boundaries moved.
+// legacyClips lays clips of legacyClipSeconds on the grid of newest, the
+// start known best, back to oldest and on to the last one that has finished
+// by now. A run's first clip is often shorter (the camera started recording
+// mid-minute, after a restart or a format), so oldest keeps its own start and
+// runs up to the grid.
 func legacyClips(oldest, newest, now int64) []recordings.Clip {
+	if oldest > newest {
+		oldest = newest
+	}
+	first := newest
+	for first-legacyClipSeconds > oldest+legacyClipSlack {
+		first -= legacyClipSeconds
+	}
 	var clips []recordings.Clip
-	add := func(from, to int64) {
-		for start := from; start < to && start+legacyClipSeconds <= now; start += legacyClipSeconds {
-			clips = append(clips, recordings.Clip{Start: start, Duration: legacyClipSeconds})
-		}
+	if first-oldest > legacyClipSlack {
+		clips = append(clips, recordings.Clip{Start: oldest, Duration: int32(first - oldest)})
 	}
-	if newest > oldest {
-		add(oldest, newest)
+	for start := first; start+legacyClipSeconds <= now; start += legacyClipSeconds {
+		clips = append(clips, recordings.Clip{Start: start, Duration: legacyClipSeconds})
 	}
-	add(newest, now)
 	return clips
 }
 

@@ -908,6 +908,13 @@ bool SdPlayer::trackPosition(const XmbFrame& meta) {
             std::scoped_lock lock(clipsMutex_);
             if (currentClip_ + 1 < clips_.size()) {
                 currentClip_++;
+                // A legacy v1's catalogue holds estimated starts; the clip it
+                // plays on into starts where the one just played (whose real
+                // start and length the playback answer gave) ended.
+                if (isMijiaV1(camera_.model)) {
+                    const SdClip& previous = clips_[currentClip_ - 1];
+                    clips_[currentClip_].start = previous.end();
+                }
             }
         }
         return true;

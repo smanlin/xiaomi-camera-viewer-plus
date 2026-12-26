@@ -133,18 +133,20 @@ func TestLegacyClipsFillTheSpan(t *testing.T) {
 	}
 }
 
-func TestLegacyClipsRestartTheGridAtNewest(t *testing.T) {
-	// A restart moved the boundaries from :48 to :05.
-	oldest, newest, now := int64(1000048), int64(1000305), int64(1000425)
+func TestLegacyClipsFollowTheNewestGrid(t *testing.T) {
+	// After a format: the first clip 13:29:26 to 13:29:56, then every minute
+	// from 13:29:56; newest 13:48:56, now 13:50:10.
+	oldest, newest, now := int64(1798263566), int64(1798264736), int64(1798264810)
 	clips := legacyClips(oldest, newest, now)
-	last := clips[len(clips)-1]
-	if last.Start != newest+60 {
-		t.Fatalf("last clip %d, want %d", last.Start, newest+60)
+	if clips[0].Start != oldest || clips[0].Duration != 30 {
+		t.Fatalf("first clip %+v, want %d for 30s", clips[0], oldest)
 	}
-	for _, c := range clips {
-		if c.Start < newest && c.Start+legacyClipSeconds > newest+legacyClipSeconds {
-			t.Fatalf("clip %d overlaps the new grid badly", c.Start)
+	if clips[1].Start != oldest+30 || clips[len(clips)-1].Start != newest {
+		t.Fatalf("grid %d..%d", clips[1].Start, clips[len(clips)-1].Start)
+	}
+	for i := 2; i < len(clips); i++ {
+		if clips[i].Start != clips[i-1].Start+legacyClipSeconds {
+			t.Fatalf("clip %d off the grid: %+v", i, clips[i])
 		}
 	}
 }
-
