@@ -107,6 +107,11 @@ int main() {
         assert(v1.eventKinds && v1.fastSpeeds);
     }
 
+    // CW700S: one hybrid-zoom picture, zoomed up to 9x.
+    assert(!isDualLens("isa.camera.700sa"));
+    assert(xv::cameraZoomMax("isa.camera.700sa") == 90);
+    assert(xv::cameraZoomMax("isa.camera.500dh") == 0);
+
     assert(isC500("mxiang.camera.c500en"));
     assert(hasMotor("mxiang.camera.c500en"));
     assert(!hasMotor("xiaomi.camera.unverified"));

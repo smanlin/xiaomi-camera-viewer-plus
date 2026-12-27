@@ -93,6 +93,10 @@ type Session struct {
 	client *miss.Client
 	shared *sharedPhysical
 
+	// The zoom last set, in tenths, or 0 when it was never set. Close puts a
+	// zoomed camera back to 1x, since Mi Home shows whatever zoom it is left at.
+	zoom atomic.Int32
+
 	// Set instead of client for a pre-MISS camera; see legacy.go.
 	legacy    *tutk.Conn
 	legacyKey []byte
@@ -485,6 +489,26 @@ func motorOperation(direction string) (int, error) {
 		return miss.MotorTiltPlus, nil
 	}
 	return 0, fmt.Errorf("stream: unknown direction %q", direction)
+}
+
+// The zoom range of a hybrid-zoom camera, in tenths. The CW700S's plugin goes
+// from 1x to 9x.
+const (
+	ZoomMin = 10
+	ZoomMax = 90
+)
+
+// Zoom sets a hybrid-zoom camera's zoom, in tenths, and remembers it so Close
+// can return the camera to 1x.
+func (s *Session) Zoom(tenths int) error {
+	if tenths < ZoomMin || tenths > ZoomMax {
+		return fmt.Errorf("stream: zoom %d is outside %d to %d", tenths, ZoomMin, ZoomMax)
+	}
+	if err := s.mediaClient().SetZoom(tenths); err != nil {
+		return err
+	}
+	s.zoom.Store(int32(tenths))
+	return nil
 }
 
 // Motor sends an arbitrary motor payload, for probing a model whose accepted
@@ -1108,6 +1132,9 @@ func (s *Session) Close() {
 		if s.legacy != nil {
 			s.closeLegacy()
 			return
+		}
+		if z := s.zoom.Load(); z != 0 && z != ZoomMin {
+			_ = s.client.SetZoom(ZoomMin)
 		}
 		_ = s.client.StopMedia()
 		_ = s.client.Close()

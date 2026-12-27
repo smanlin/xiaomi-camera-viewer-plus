@@ -234,6 +234,10 @@ bool isCw700s(const std::string& model) {
     return model == "isa.camera.700sa";
 }
 
+int cameraZoomMax(const std::string& model) {
+    return isCw700s(model) ? 90 : 0;
+}
+
 bool hasMotor(const std::string& model) {
     // Every model here exposes pan/tilt in its MIoT specification. The CW400
     // and CW500 have been verified against MISS command 0x112. CW300 and
