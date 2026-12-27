@@ -40,10 +40,11 @@ func TestResolveQuality(t *testing.T) {
 		{"cw300 global hd", ModelMoc006, "hd", "3"},
 		{"cw300 global default", ModelMoc006, "", "3"},
 
-		// No hardware profile sweep has been published for the CW700S. Keep the
-		// ordinary MISS default until scripts/probe-quality.ps1 can measure one.
-		{"cw700s hd", Model700SA, "hd", "2"},
-		{"cw700s default", Model700SA, "", "2"},
+		// No hardware profile sweep has been published for the CW700S. It asks
+		// for 5 (1440p), as Mi Home's plugin does, until
+		// scripts/probe-quality.ps1 can measure one.
+		{"cw700s hd", Model700SA, "hd", "5"},
+		{"cw700s default", Model700SA, "", "5"},
 
 		// sd and auto are not model specific, even for the odd models.
 		{"cw400a sd", ModelHLC8A, "sd", "1"},
