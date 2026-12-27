@@ -375,6 +375,13 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
         } else if (!stream.paused && status.state != StreamState::Standby) {
             detail = status.message;
         }
+        // What Mi Home's network page calls RSSI, as the camera last reported
+        // it to the cloud. Shown in dBm: Mi Home's percentage is worked out in
+        // the app and its formula is not known.
+        if (const int rssi = app.cameraRssi(stream.config.did); rssi < 0) {
+            const std::string signal = std::format("Wi-Fi {} dBm", rssi);
+            detail = detail.empty() ? signal : std::format("{}  {}", detail, signal);
+        }
         // A camera on a battery says how much is left, which is what decides
         // whether watching it for long is a good idea.
         if (const std::string battery = batteryText(status); !battery.empty()) {
