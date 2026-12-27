@@ -35,9 +35,10 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 | 米家智慧攝影機（mijia.camera.v1） | ✓ | ✓ |
 | 鹿客智能鎖 V5 Max（loock.lock.fcl201） | ✓ | — |
 | CW700S（廣角＋望遠混合變焦） | ✓ | ✓ |
+| IMILAB EC6 Dual Pro（雲台鏡頭） | ✓ | ✓ |
 | CW501D | 測試支援 | 依機型 |
 
-> 雲台、變焦、雙鏡頭、音訊與設定選項依機型及韌體而異。C701 Pro 雲台控制目前為實驗性功能。CW500 第二鏡頭回放需等待片段下載。mijia.camera.v1 與鹿客門鎖由維護者以自有設備實測，其他韌體版本未必相容。CW700S 只送一路影像，望遠鏡頭由控制盤的變焦切換（2.8 倍起），直播、1 到 9 倍變焦與記憶卡回放已由兩位使用者實機確認（上游 [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17)、[#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)）。
+> 雲台、變焦、雙鏡頭、音訊與設定選項依機型及韌體而異。C701 Pro 雲台控制目前為實驗性功能。CW500 第二鏡頭回放需等待片段下載。mijia.camera.v1 與鹿客門鎖由維護者以自有設備實測，其他韌體版本未必相容。CW700S 只送一路影像，望遠鏡頭由控制盤的變焦切換（2.8 倍起），直播、1 到 9 倍變焦與記憶卡回放已由兩位使用者實機確認（上游 [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17)、[#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)）。IMILAB EC6 Dual Pro 目前只開放雲台鏡頭（雲台控制、記憶卡回放、高畫質 2880x1620 與設定），已由使用者實機確認（上游 #19）；固定鏡頭尚未支援。
 
 ### 建置與使用
 
@@ -83,9 +84,10 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 | Mijia Smart Camera (mijia.camera.v1) | ✓ | ✓ |
 | Loock Smart Lock V5 Max (loock.lock.fcl201) | ✓ | — |
 | CW700S (wide + telephoto hybrid zoom) | ✓ | ✓ |
+| IMILAB EC6 Dual Pro (pan-tilt lens) | ✓ | ✓ |
 | CW501D | Provisional | Model-dependent |
 
-> PTZ, zoom, dual-lens functions, audio and settings vary by model and firmware. C701 Pro PTZ is experimental. CW500 second-lens playback requires a segment download. The mijia.camera.v1 and the Loock lock were tested on the maintainer's own devices; other firmware may differ. The CW700S sends one picture and switches to its telephoto sensor through the pad's zoom (from 2.8x); live view, the 1x to 9x zoom and SD playback have been confirmed by two owners (upstream [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17), [#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)).
+> PTZ, zoom, dual-lens functions, audio and settings vary by model and firmware. C701 Pro PTZ is experimental. CW500 second-lens playback requires a segment download. The mijia.camera.v1 and the Loock lock were tested on the maintainer's own devices; other firmware may differ. The CW700S sends one picture and switches to its telephoto sensor through the pad's zoom (from 2.8x); live view, the 1x to 9x zoom and SD playback have been confirmed by two owners (upstream [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17), [#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)). On the IMILAB EC6 Dual Pro only the pan-tilt lens is offered for now (pan and tilt, SD playback, 2880x1620 at High and its settings), confirmed by an owner (upstream #19); the fixed lens is not supported yet.
 
 ### Build and use
 

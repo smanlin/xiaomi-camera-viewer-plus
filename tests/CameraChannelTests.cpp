@@ -120,6 +120,20 @@ int main() {
     assert(xv::cameraZoomMax("isa.camera.700sa") == 90);
     assert(xv::cameraZoomMax("isa.camera.500dh") == 0);
 
+    // EC6 Dual Pro: the pan-tilt lens alone for now, with its pad and the 2K
+    // Pro's playback request shape over TCP on channel 0.
+    assert(xv::isEc6Dual("chuangmi.camera.068ac1"));
+    assert(!isDualLens("chuangmi.camera.068ac1"));
+    assert(hasMotor("chuangmi.camera.068ac1"));
+    assert(supportsSdPlayback("chuangmi.camera.068ac1"));
+    assert(sdRecordingChannel("chuangmi.camera.068ac1", "") == 0);
+    {
+        const xv::SdPlaybackQuirks ec6 = xv::sdPlaybackQuirks("chuangmi.camera.068ac1");
+        assert(ec6.transport == "tcp");
+        assert(!ec6.autoSwitchToLive && ec6.seeksInClip && ec6.fastSpeeds);
+        assert(!ec6.resumeLiveOnStop && !ec6.eventKinds);
+    }
+
     assert(isC500("mxiang.camera.c500en"));
     assert(hasMotor("mxiang.camera.c500en"));
     assert(!hasMotor("xiaomi.camera.unverified"));
