@@ -70,6 +70,9 @@ struct CameraStream {
     // picture until played again. Not saved, so the next launch, or restarting
     // all streams, plays every camera again.
     bool paused = false;
+    // Paused because the camera reports being switched off, not by the user.
+    // It plays again by itself once the camera reports being on.
+    bool poweredOff = false;
 
     // Every MIoT operation is a cloud round trip, so they run off the UI thread
     // and one at a time per camera. The task yields an error message, empty on
@@ -194,6 +197,12 @@ public:
     // every paused one again.
     void togglePauseAll();
     [[nodiscard]] bool anyStreamPlaying() const;
+    // Whether the camera's settings, as last read, say it is switched off.
+    // Reads only what is already loaded and never asks the camera.
+    [[nodiscard]] bool cameraReportsOff(const CameraStream& stream) const;
+    // Switches a camera that reports being off back on. Its tile plays again
+    // once the camera confirms it.
+    void switchCameraOn(CameraStream& stream);
 
     // Records the camera's own stream to a Matroska file, or stops doing so.
     // Nothing is re-encoded, so this costs almost nothing and the file is exactly

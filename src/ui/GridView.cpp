@@ -319,8 +319,14 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
         }
 
         if (stream.paused && stream.config.enabled) {
-            if (drawTileNotice(stream, i18n::tr("Paused"), i18n::tr("Play"), tileOrigin,
-                               ImVec2(available.x, videoHeight))) {
+            const ImVec2 area(available.x, videoHeight);
+            if (stream.poweredOff) {
+                if (drawTileNotice(stream, i18n::tr("The camera is off"), i18n::tr("Switch on"),
+                                   tileOrigin, area)) {
+                    app.switchCameraOn(stream);
+                }
+            } else if (drawTileNotice(stream, i18n::tr("Paused"), i18n::tr("Play"), tileOrigin,
+                                      area)) {
                 app.resumeStream(stream);
             }
         } else if (status.state == StreamState::Standby && stream.config.enabled) {

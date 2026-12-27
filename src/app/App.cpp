@@ -1549,6 +1549,29 @@ void App::checkForProgramUpdate() {
 }
 
 void App::pumpTasks() {
+    // A camera that is switched off can go on sending its picture; Mi Home
+    // drops the stream then. The viewer follows the camera's settings the same
+    // way: a tile stops while its camera reports being off and plays again
+    // once it reports being on, whoever switched it. Only settings already read
+    // are looked at, and not while a write is still being confirmed.
+    for (auto& stream : streams_) {
+        if (!stream->config.enabled || stream->miotTask.busy()) {
+            continue;
+        }
+        const bool off = cameraReportsOff(*stream);
+        if (off && !stream->paused) {
+            pauseStream(*stream);
+            if (stream->paused) {
+                stream->poweredOff = true;
+                XV_INFO("{}: the camera is switched off; its stream is stopped",
+                        stream->config.label());
+            }
+        } else if (!off && stream->poweredOff) {
+            XV_INFO("{}: the camera is switched on again", stream->config.label());
+            resumeStream(*stream);
+        }
+    }
+
     // The Wi-Fi signal on each tile comes from the account's device list, where
     // Mi Home's network page reads it too. A camera reports it to the cloud
     // only now and then, so reading the list every few minutes is enough.
@@ -2109,6 +2132,7 @@ void App::restartStream(CameraStream& stream, bool ignoreLowBattery) {
     }
     stream.texture.reset();
     stream.paused = false;
+    stream.poweredOff = false;
     if (stream.config.enabled) {
         stream.worker->start(gpu_, stream.config, accountForCamera(config_.account, stream.config),
                              ignoreLowBattery);
@@ -2150,9 +2174,25 @@ void App::togglePauseAll() {
     for (auto& stream : streams_) {
         if (pause) {
             pauseStream(*stream);
-        } else {
+        } else if (!stream->poweredOff) {
+            // A camera that is switched off would only be stopped again.
             resumeStream(*stream);
         }
+    }
+}
+
+bool App::cameraReportsOff(const CameraStream& stream) const {
+    const MiotProperty* power = findCameraProperty(stream.config.model, "on");
+    if (power == nullptr || !stream.miot || !stream.miotLoaded) {
+        return false;
+    }
+    const std::optional<MiotValue> value = stream.miot->find(power->siid, power->piid);
+    return value.has_value() && value->present && !value->asBool();
+}
+
+void App::switchCameraOn(CameraStream& stream) {
+    if (const MiotProperty* power = findCameraProperty(stream.config.model, "on")) {
+        writeSetting(stream, *power, Json(true));
     }
 }
 
