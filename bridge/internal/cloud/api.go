@@ -63,7 +63,9 @@ func (d *Device) IsCamera() bool {
 
 // IsLockCamera reports door locks with a peephole camera that streams over
 // MISS like a camera. loock.lock.fcl201 was measured: CS2 over UDP, H.265
-// 2048x1536 and 8 kHz PCMA, no wake-up needed. Local build only.
+// 2048x1536 and 8 kHz PCMA, no wake-up needed while its battery lasts. The
+// peephole runs on the lock's lithium battery, which live view drains by about
+// ten percent an hour. Local build only.
 func IsLockCamera(model string) bool {
 	return model == "loock.lock.fcl201"
 }
@@ -366,6 +368,47 @@ func (a *Account) CameraEvents(did, model string, begin, end int64) ([]CameraEve
 
 // cameraEventPages bounds the pages read for one span, 40 events each.
 const cameraEventPages = 50
+
+// The peephole battery of loock.lock.fcl201: siid 10 piid 1, in percent. The
+// lock's Bluetooth side has a battery of its own, which this is not.
+const (
+	lockBatterySiid = 10
+	lockBatteryPiid = 1
+)
+
+// LockBattery reads the charge of a door lock's peephole battery as the cloud
+// last heard it, which it answers even while the peephole sleeps. It returns
+// -1 when the charge is unknown.
+func (a *Account) LockBattery(did string) int {
+	res, err := a.MiotGet(did, []MiotProp{{Siid: lockBatterySiid, Piid: lockBatteryPiid}})
+	if err != nil {
+		return -1
+	}
+	return parseLockBattery(res)
+}
+
+func parseLockBattery(res []byte) int {
+	var v []struct {
+		Code  int      `json:"code"`
+		Value *float64 `json:"value"`
+	}
+	if json.Unmarshal(res, &v) != nil || len(v) == 0 || v[0].Code != 0 || v[0].Value == nil {
+		return -1
+	}
+	return int(*v[0].Value)
+}
+
+// IsDeviceAsleep reports the answers the cloud gives for a device it cannot
+// reach although its device list still shows it online. A door lock's peephole
+// that has gone to sleep, or run out of battery, answers miss_get_vendor with
+// the first and a wake-up with the second.
+func IsDeviceAsleep(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return strings.Contains(s, "rpc response code error") || strings.Contains(s, "device offline")
+}
 
 // WakeUp nudges a battery-powered camera or doorbell awake before connecting.
 func (a *Account) WakeUp(did string) error {

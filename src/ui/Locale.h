@@ -441,6 +441,14 @@ inline const char* tr(const char* english) {
         {"Stop this camera's stream and keep its last picture", "停止這台攝影機的串流並保留最後畫面"},
         {"Stop every camera's stream and keep the last pictures", "停止所有攝影機的串流並保留最後畫面"},
         {"Play every paused camera again", "重新播放所有已暫停的攝影機"},
+        {"Standby", "待機"},
+        {"Asleep; ringing the doorbell wakes it. Retrying in %ds", "貓眼休眠中，按門鈴可喚醒。%d 秒後重試"},
+        {"The battery is low. Charge it, or connect anyway.", "電量不足，請先充電，或選擇仍要連線。"},
+        {"Viewing ended to save the battery.", "為節省電量，已結束觀看。"},
+        {"Connect anyway", "仍要連線"},
+        {"Watch again", "繼續觀看"},
+        {"Retry now", "立即重試"},
+        {"Battery %d%%", "電量 %d%%"},
     };
     const auto it = labels.find(english);
     return it == labels.end() ? english : it->second;

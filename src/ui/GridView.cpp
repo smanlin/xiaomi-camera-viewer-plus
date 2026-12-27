@@ -5,7 +5,9 @@
 #include <imgui_impl_dx11.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <format>
 
 #include "app/App.h"
@@ -30,6 +32,7 @@ void statusBadge(const char* label, int state) {
     case StreamState::Connecting:
     case StreamState::Reconnecting: color = theme::kPending; break;
     case StreamState::Failed: color = theme::kFailed; break;
+    case StreamState::Standby:
     case StreamState::Idle: break;
     }
 
@@ -43,6 +46,30 @@ void statusBadge(const char* label, int state) {
     ImGui::Dummy(ImVec2(radius * 2.0f + 6.0f, ImGui::GetTextLineHeight()));
     ImGui::SameLine(0.0f, 0.0f);
     ImGui::TextColored(color, "%s", label);
+}
+
+std::string standbyNote(const CameraStream& stream) {
+    if (!stream.worker) {
+        return {};
+    }
+    const StreamWorker::Status status = stream.worker->status();
+    char text[256];
+    switch (status.standby) {
+    case StandbyReason::Asleep: {
+        const auto left = std::chrono::duration_cast<std::chrono::seconds>(
+            status.retryAt - std::chrono::steady_clock::now());
+        std::snprintf(text, sizeof text,
+                      i18n::tr("Asleep; ringing the doorbell wakes it. Retrying in %ds"),
+                      static_cast<int>(std::max<long long>(left.count(), 0)));
+        return text;
+    }
+    case StandbyReason::LowBattery:
+        return i18n::tr("The battery is low. Charge it, or connect anyway.");
+    case StandbyReason::SessionEnded:
+        return i18n::tr("Viewing ended to save the battery.");
+    case StandbyReason::None: break;
+    }
+    return status.message;
 }
 
 std::string humanBytes(unsigned long long bytes) {
@@ -130,10 +157,11 @@ void letterbox(float boxWidth, float boxHeight, float contentWidth, float conten
     offset = ImVec2((boxWidth - size.x) * 0.5f, (boxHeight - size.y) * 0.5f);
 }
 
-// Covers the video area of a paused tile with a note and a button. Drawn
-// before the tile's click target, so the button and not the target takes the
-// click. Returns whether the button was pressed.
-bool drawTileNotice(const CameraStream& stream, const char* note, const char* action,
+// Covers the video area of a tile that is not live on purpose with why, and a
+// button that does what the user would want next. Drawn before the tile's
+// click target, so the button and not the target takes the click. Returns
+// whether the button was pressed.
+bool drawTileNotice(const CameraStream& stream, const std::string& note, const char* action,
                     ImVec2 origin, ImVec2 size) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     if (stream.texture.ready()) {
@@ -142,17 +170,30 @@ bool drawTileNotice(const CameraStream& stream, const char* note, const char* ac
                             IM_COL32(0, 0, 0, 160));
     }
 
-    const ImVec2 noteSize = ImGui::CalcTextSize(note);
+    const float wrap = std::max(size.x - 24.0f, 40.0f);
+    const ImVec2 noteSize = ImGui::CalcTextSize(note.c_str(), nullptr, false, wrap);
     const ImVec2 buttonSize(ImGui::CalcTextSize(action).x + 24.0f, ImGui::GetFrameHeight());
     constexpr float kGap = 8.0f;
     const float top = origin.y + (size.y - noteSize.y - kGap - buttonSize.y) * 0.5f;
 
-    draw->AddText(ImVec2(origin.x + (size.x - noteSize.x) * 0.5f, top),
-                  ImGui::ColorConvertFloat4ToU32(theme::kMuted), note);
+    draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
+                  ImVec2(origin.x + (size.x - noteSize.x) * 0.5f, top),
+                  ImGui::ColorConvertFloat4ToU32(theme::kMuted), note.c_str(), nullptr, wrap);
 
     ImGui::SetCursorScreenPos(
         ImVec2(origin.x + (size.x - buttonSize.x) * 0.5f, top + noteSize.y + kGap));
     return ImGui::Button(std::format("{}##notice", action).c_str(), buttonSize);
+}
+
+// A camera on a battery in standby.
+void drawStandby(App& app, CameraStream& stream, StandbyReason reason, ImVec2 origin,
+                 ImVec2 size) {
+    const char* action = reason == StandbyReason::LowBattery     ? i18n::tr("Connect anyway")
+                         : reason == StandbyReason::SessionEnded ? i18n::tr("Watch again")
+                                                                 : i18n::tr("Retry now");
+    if (drawTileNotice(stream, ui::standbyNote(stream), action, origin, size)) {
+        app.restartStream(stream, reason == StandbyReason::LowBattery);
+    }
 }
 
 void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool focused) {
@@ -239,7 +280,7 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
             drawList->AddCallback(useMipSampler, app.gpu().mipSampler());
             ImGui::Image(reinterpret_cast<ImTextureID>(stream.texture.view()), drawSize, uv0, uv1);
             drawList->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
-        } else if (!stream.paused) {
+        } else if (!stream.paused && status.state != StreamState::Standby) {
             const char* note = !stream.config.enabled ? i18n::tr("Disabled")
                                : status.state == StreamState::Failed
                                    ? i18n::tr("Not connected")
@@ -248,10 +289,13 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
             ui::centeredNote(note, available.x, videoHeight);
         }
 
-        if (stream.paused && stream.config.enabled &&
-            drawTileNotice(stream, i18n::tr("Paused"), i18n::tr("Play"), tileOrigin,
-                           ImVec2(available.x, videoHeight))) {
-            app.resumeStream(stream);
+        if (stream.paused && stream.config.enabled) {
+            if (drawTileNotice(stream, i18n::tr("Paused"), i18n::tr("Play"), tileOrigin,
+                               ImVec2(available.x, videoHeight))) {
+                app.resumeStream(stream);
+            }
+        } else if (status.state == StreamState::Standby && stream.config.enabled) {
+            drawStandby(app, stream, status.standby, tileOrigin, ImVec2(available.x, videoHeight));
         }
 
         // The whole video area is a click target for focusing this tile, and a
@@ -299,8 +343,15 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
         if (status.state == StreamState::Streaming && status.width > 0) {
             detail = std::format("{}x{}  {}", status.width, status.height,
                                  ui::humanBytes(status.bytesReceived));
-        } else if (!stream.paused) {
+        } else if (!stream.paused && status.state != StreamState::Standby) {
             detail = status.message;
+        }
+        // A camera on a battery says how much is left, which is what decides
+        // whether watching it for long is a good idea.
+        if (status.onBattery && status.battery >= 0) {
+            char battery[64];
+            std::snprintf(battery, sizeof battery, i18n::tr("Battery %d%%"), status.battery);
+            detail = detail.empty() ? std::string(battery) : std::format("{}  {}", battery, detail);
         }
 
         // A recording has to be visible on a tile nobody is looking at, because
@@ -359,8 +410,8 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
         // grid or leave ambiguity about which camera it would act on. Every
         // camera gets one: a lens with no motor behind it still has an alarm, a
         // light and a recording to start, and the pad leaves out the arrows.
-        if (focused && app.showCameraControls() && !stream.paused &&
-            (stream.texture.ready() || cameraSwitchedOff(app, stream))) {
+        if (focused && app.showCameraControls() && status.state != StreamState::Standby &&
+            !stream.paused && (stream.texture.ready() || cameraSwitchedOff(app, stream))) {
             drawPtzOverlay(app, stream, tileOrigin.x, tileOrigin.y, available.x, videoHeight);
         }
     }

@@ -65,6 +65,10 @@ void centeredNote(const char* text, float regionWidth, float regionHeight);
 // Renders a coloured status pill such as "Live" or "Reconnecting".
 void statusBadge(const char* label, int state);
 
+// Why a camera on a battery is in standby, in the UI language, or the worker's
+// own message when it is not in standby.
+std::string standbyNote(const CameraStream& stream);
+
 // Formats a byte count as B/KB/MB/GB.
 std::string humanBytes(unsigned long long bytes);
 

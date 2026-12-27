@@ -519,6 +519,10 @@ type openRequest struct {
 	Quality   string `json:"quality"`
 	Transport string `json:"transport"`
 	Audio     bool   `json:"audio"`
+
+	// IgnoreLowBattery opens a door lock's peephole whatever its charge, for
+	// when the user asks to watch anyway.
+	IgnoreLowBattery bool `json:"ignore_low_battery"`
 }
 
 // openStream resolves the cloud key material and brings up a media session.
@@ -536,6 +540,62 @@ func openStream(request []byte) (*stream.Session, []byte) {
 		return nil, errResponse(err)
 	}
 
+	if cloud.IsLockCamera(req.Model) {
+		return openLockStream(acc, req)
+	}
+	return openCameraStream(acc, req)
+}
+
+// lockLowBattery is the charge, in percent, at or below which a door lock's
+// peephole is not opened unless the user insists. The peephole runs on the
+// lock's own lithium battery, which also powers face recognition, and live
+// view drains it by about ten percent an hour.
+const lockLowBattery = 10
+
+// openLockStream opens a door lock's peephole, which is a camera on a battery.
+// Its charge is read first, from the cloud's copy, so a nearly flat lock is not
+// drained further, and every answer says the camera runs on a battery.
+func openLockStream(acc *cloud.Account, req openRequest) (*stream.Session, []byte) {
+	battery := acc.LockBattery(req.Did)
+	if battery >= 0 && battery <= lockLowBattery && !req.IgnoreLowBattery {
+		return nil, lockResponse(
+			errString("bridge: the peephole battery is at %d%%; charge the lock", battery),
+			battery, "low_battery")
+	}
+	s, response := openCameraStream(acc, req)
+	return s, lockResponse(response, battery, "")
+}
+
+// lockResponse marks an open response as coming from a camera on a battery,
+// adds its charge when known and sets `flag`, if any. A failure because the
+// cloud cannot reach the peephole is marked as sleeping, which the app retries
+// slowly rather than every few seconds.
+func lockResponse(response []byte, battery int, flag string) []byte {
+	var fields map[string]any
+	if err := json.Unmarshal(response, &fields); err != nil {
+		return response
+	}
+	fields["on_battery"] = true
+	if battery >= 0 {
+		fields["battery"] = battery
+	}
+	if flag != "" {
+		fields[flag] = true
+	}
+	if ok, _ := fields["ok"].(bool); !ok {
+		if message, _ := fields["error"].(string); cloud.IsDeviceAsleep(errors.New(message)) {
+			fields["sleeping"] = true
+		}
+	}
+	b, err := json.Marshal(fields)
+	if err != nil {
+		return response
+	}
+	return b
+}
+
+// openCameraStream negotiates the transport and connects to the camera.
+func openCameraStream(acc *cloud.Account, req openRequest) (*stream.Session, []byte) {
 	// Battery-powered doorbells sleep and must be woken over the cloud before
 	// they will answer a peer-to-peer handshake.
 	if strings.Contains(req.Model, ".cateye.") {

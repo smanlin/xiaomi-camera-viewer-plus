@@ -18,6 +18,11 @@ int main() {
  assert(std::string_view(b)=="5 段影片，A 至 B");
  assert(std::string_view(tr("Pause all"))=="全部暫停");
  assert(std::string_view(tr("Play all"))=="全部播放");
+ std::snprintf(b,sizeof b,tr("Battery %d%%"),7);
+ assert(std::string_view(b)=="電量 7%");
+ std::snprintf(b,sizeof b,tr("Asleep; ringing the doorbell wakes it. Retrying in %ds"),60);
+ assert(std::string_view(b)=="貓眼休眠中，按門鈴可喚醒。60 秒後重試");
+ assert(std::string_view(tr("Standby"))=="待機");
  chinese=false;
  assert(std::string_view(tr("Camera zoom"))=="Camera zoom");
  assert(std::string_view(tr("Save clip"))=="Save clip");

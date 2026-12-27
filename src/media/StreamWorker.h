@@ -28,10 +28,26 @@ enum class StreamState {
     Connecting,
     Streaming,
     Reconnecting,
+    // A camera on a battery that is deliberately not streaming; why is in
+    // Status::standby.
+    Standby,
     Failed,
 };
 
 const char* streamStateName(StreamState state);
+
+// Why a camera on a battery (a door lock's peephole) is in standby.
+enum class StandbyReason {
+    None,
+    // The cloud cannot reach it. Retried slowly, since ringing the doorbell
+    // wakes it and nothing on this side can.
+    Asleep,
+    // Its battery is nearly flat. Waits for the user to connect anyway.
+    LowBattery,
+    // The session it carried ended. Waits for the user to watch again, since
+    // reopening by itself would drain the battery all night.
+    SessionEnded,
+};
 
 // StreamWorker runs one camera end to end on its own thread: it opens the
 // bridge session, decodes what arrives, and parks the newest decoded frame for
@@ -56,6 +72,14 @@ public:
         int height = 0;
         int attempt = 0;
 
+        // A camera on a battery: its charge in percent as the cloud last heard
+        // it (-1 when unknown), and, in standby, why and when it next retries
+        // (only while asleep).
+        bool onBattery = false;
+        int battery = -1;
+        StandbyReason standby = StandbyReason::None;
+        std::chrono::steady_clock::time_point retryAt{};
+
         // What the camera is sending on the audio track, named for a tooltip,
         // and empty until the first audio frame of the session arrives.
         std::string audio;
@@ -77,7 +101,10 @@ public:
     StreamWorker(const StreamWorker&) = delete;
     StreamWorker& operator=(const StreamWorker&) = delete;
 
-    void start(D3D11Context& gpu, CameraConfig camera, AccountConfig account);
+    // `ignoreLowBattery` opens a camera on a nearly flat battery anyway, for
+    // when the user asks to.
+    void start(D3D11Context& gpu, CameraConfig camera, AccountConfig account,
+               bool ignoreLowBattery = false);
     void stop();
 
     [[nodiscard]] bool running() const { return running_.load(std::memory_order_acquire); }
@@ -131,6 +158,10 @@ private:
     void onDecodedFrame(const AVFrame* frame);
 
     void setStatus(StreamState state, const std::string& message);
+    void setStandby(StandbyReason reason, const std::string& message,
+                    std::chrono::steady_clock::time_point retryAt = {});
+    // Takes the battery fields from an open response.
+    void noteBattery(const Json& info);
 
     void ptzLoop();
     void sendPtzStep(const std::string& direction);
@@ -160,6 +191,14 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> stopping_{false};
     std::atomic<bool> permanent_{false};
+
+    // Battery-camera state. Set before the thread starts or on the reader
+    // thread only. onBattery_ outlives a failed open, so a lock that once said
+    // it runs on a battery keeps being treated as one.
+    bool ignoreLowBattery_ = false;
+    bool onBattery_ = false;
+    bool asleep_ = false;
+    bool lowBattery_ = false;
 
     mutable std::mutex statusMutex_;
     Status status_;

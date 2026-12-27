@@ -2075,7 +2075,7 @@ void App::stopStreams(bool preserveGlobalRecording) {
     }
 }
 
-void App::restartStream(CameraStream& stream) {
+void App::restartStream(CameraStream& stream, bool ignoreLowBattery) {
     if (cameraDiagnostics_.busy() && stream.config.did == diagnosticCameraDid_) {
         return;
     }
@@ -2085,7 +2085,8 @@ void App::restartStream(CameraStream& stream) {
     stream.texture.reset();
     stream.paused = false;
     if (stream.config.enabled) {
-        stream.worker->start(gpu_, stream.config, accountForCamera(config_.account, stream.config));
+        stream.worker->start(gpu_, stream.config, accountForCamera(config_.account, stream.config),
+                             ignoreLowBattery);
     }
 }
 

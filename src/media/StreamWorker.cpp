@@ -28,6 +28,18 @@ std::chrono::seconds backoffFor(int attempt) {
     return std::min(std::chrono::duration_cast<std::chrono::seconds>(delay), kMaxBackoff);
 }
 
+// Retry pacing for a battery camera the cloud cannot reach. Ringing the doorbell
+// wakes a door lock's peephole for a few minutes, so the retries stay frequent
+// enough to catch that, yet far from the 32 s the ordinary backoff settles at,
+// which once added up to 1,200 cloud calls in a night.
+constexpr auto kAsleepMinBackoff = 60s;
+constexpr auto kAsleepMaxBackoff = 300s;
+
+std::chrono::seconds asleepBackoffFor(int attempt) {
+    const auto delay = kAsleepMinBackoff * (1 << std::clamp(attempt - 1, 0, 3));
+    return std::min(std::chrono::duration_cast<std::chrono::seconds>(delay), kAsleepMaxBackoff);
+}
+
 // How long a pan/tilt hold survives without being renewed. The pad renews it
 // every frame it is drawn, so this only has to outlast a slow frame.
 constexpr auto kPtzHoldTimeout = 500ms;
@@ -40,6 +52,7 @@ const char* streamStateName(StreamState state) {
     case StreamState::Connecting: return "Connecting";
     case StreamState::Streaming: return "Live";
     case StreamState::Reconnecting: return "Reconnecting";
+    case StreamState::Standby: return "Standby";
     case StreamState::Failed: return "Failed";
     }
     return "?";
@@ -49,11 +62,13 @@ StreamWorker::~StreamWorker() {
     stop();
 }
 
-void StreamWorker::start(D3D11Context& gpu, CameraConfig camera, AccountConfig account) {
+void StreamWorker::start(D3D11Context& gpu, CameraConfig camera, AccountConfig account,
+                         bool ignoreLowBattery) {
     stop();
 
     camera_ = std::move(camera);
     account_ = std::move(account);
+    ignoreLowBattery_ = ignoreLowBattery;
 
     stopping_.store(false, std::memory_order_release);
     permanent_.store(false, std::memory_order_release);
@@ -86,6 +101,7 @@ void StreamWorker::stop() {
 
 void StreamWorker::run(D3D11Context* gpu) {
     int attempt = 0;
+    int asleepAttempt = 0;
 
     while (!stopping_.load(std::memory_order_acquire)) {
         const bool connected = session(*gpu);
@@ -103,17 +119,44 @@ void StreamWorker::run(D3D11Context* gpu) {
             return;
         }
 
+        // A camera on a battery is not reopened behind the user's back. A door
+        // lock's peephole ends each session after about nine minutes to save
+        // its battery, and reopening it every time drained the lock flat in a
+        // night with nobody watching.
+        if (onBattery_ && (connected || lowBattery_)) {
+            if (connected) {
+                XV_INFO("{}: not reconnecting by itself; the camera runs on a battery",
+                        camera_.label());
+                setStandby(StandbyReason::SessionEnded,
+                           "Viewing ended to save the battery. Click to watch again.");
+            } else {
+                XV_WARN("{}: not connecting; the battery is low", camera_.label());
+                setStandby(StandbyReason::LowBattery,
+                           "The battery is low. Charge it, or connect anyway.");
+            }
+            running_.store(false, std::memory_order_release);
+            return;
+        }
+
         // A session that carried frames before dropping is treated as healthy,
         // so a long-lived stream that blips does not inherit a long backoff.
         attempt = connected ? 0 : attempt + 1;
+        asleepAttempt = asleep_ ? asleepAttempt + 1 : 0;
 
-        const auto delay = backoffFor(attempt);
+        const auto delay = asleep_ ? asleepBackoffFor(asleepAttempt) : backoffFor(attempt);
         {
             std::scoped_lock lock(statusMutex_);
             status_.attempt = attempt;
         }
-        setStatus(StreamState::Reconnecting,
-                  std::format("Reconnecting in {}s", static_cast<int>(delay.count())));
+        if (asleep_) {
+            setStandby(StandbyReason::Asleep,
+                       std::format("Asleep; ringing the doorbell wakes it. Retrying in {}s",
+                                   static_cast<int>(delay.count())),
+                       std::chrono::steady_clock::now() + delay);
+        } else {
+            setStatus(StreamState::Reconnecting,
+                      std::format("Reconnecting in {}s", static_cast<int>(delay.count())));
+        }
 
         // Sleep in slices so stopping stays responsive.
         constexpr auto kSlice = 100ms;
@@ -144,6 +187,11 @@ bool StreamWorker::session(D3D11Context& gpu) {
         {"transport", camera_.transport},
         {"audio", camera_.audio},
     };
+    if (ignoreLowBattery_) {
+        request["ignore_low_battery"] = true;
+    }
+    asleep_ = false;
+    lowBattery_ = false;
 
     // Logged in full because this is the line that matters when a camera will
     // not connect: model, address and channel are what distinguish a wrong
@@ -156,9 +204,18 @@ bool StreamWorker::session(D3D11Context& gpu) {
 
     Json info;
     Bridge::Stream stream = Bridge::instance().openStream(request, info);
+    noteBattery(info);
     if (stream == nullptr) {
         const std::string reason = responseError(info);
-        XV_WARN("{}: could not open stream: {}", camera_.label(), reason);
+        asleep_ = info.value("sleeping", false);
+        lowBattery_ = info.value("low_battery", false);
+        // A sleeping peephole is retried for as long as the app is open, and
+        // saying so every few minutes would bury everything else in the log.
+        if (asleep_) {
+            XV_INFO("{}: asleep: {}", camera_.label(), reason);
+        } else {
+            XV_WARN("{}: could not open stream: {}", camera_.label(), reason);
+        }
         setStatus(StreamState::Failed, reason);
         if (info.value("permanent", false)) {
             permanent_.store(true, std::memory_order_release);
@@ -344,6 +401,31 @@ void StreamWorker::setStatus(StreamState state, const std::string& message) {
     std::scoped_lock lock(statusMutex_);
     status_.state = state;
     status_.message = message;
+    status_.standby = StandbyReason::None;
+    status_.retryAt = {};
+}
+
+void StreamWorker::setStandby(StandbyReason reason, const std::string& message,
+                              std::chrono::steady_clock::time_point retryAt) {
+    std::scoped_lock lock(statusMutex_);
+    status_.state = StreamState::Standby;
+    status_.message = message;
+    status_.standby = reason;
+    status_.retryAt = retryAt;
+}
+
+void StreamWorker::noteBattery(const Json& info) {
+    if (!info.value("on_battery", false)) {
+        return;
+    }
+    onBattery_ = true;
+    const int battery = info.value("battery", -1);
+
+    std::scoped_lock lock(statusMutex_);
+    status_.onBattery = true;
+    if (battery >= 0) {
+        status_.battery = battery;
+    }
 }
 
 StreamWorker::Status StreamWorker::status() const {

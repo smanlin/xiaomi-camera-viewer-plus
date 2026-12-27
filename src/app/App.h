@@ -177,8 +177,9 @@ public:
 
     void startStreams();
     void stopStreams(bool preserveGlobalRecording = false);
+    // `ignoreLowBattery` connects a camera on a nearly flat battery anyway.
     // Restarting a paused camera plays it again.
-    void restartStream(CameraStream& stream);
+    void restartStream(CameraStream& stream, bool ignoreLowBattery = false);
 
     // Stops one camera's stream and keeps its last picture, or plays it again.
     void pauseStream(CameraStream& stream);
