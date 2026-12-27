@@ -107,8 +107,16 @@ int main() {
         assert(v1.eventKinds && v1.fastSpeeds);
     }
 
-    // CW700S: one hybrid-zoom picture, zoomed up to 9x.
+    // CW700S: one hybrid-zoom picture, zoomed up to 9x, and one recording on
+    // channel 0, played with the 2K Pro's request shape over TCP.
     assert(!isDualLens("isa.camera.700sa"));
+    assert(supportsSdPlayback("isa.camera.700sa"));
+    {
+        const xv::SdPlaybackQuirks cw700s = xv::sdPlaybackQuirks("isa.camera.700sa");
+        assert(cw700s.transport == "tcp");
+        assert(!cw700s.autoSwitchToLive && cw700s.seeksInClip && cw700s.fastSpeeds);
+        assert(!cw700s.resumeLiveOnStop && !cw700s.eventKinds);
+    }
     assert(xv::cameraZoomMax("isa.camera.700sa") == 90);
     assert(xv::cameraZoomMax("isa.camera.500dh") == 0);
 
