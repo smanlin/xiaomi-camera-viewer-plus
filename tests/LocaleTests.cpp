@@ -16,6 +16,8 @@ int main() {
  assert(std::string_view(tr("not in the map"))=="not in the map");
  char b[256]; std::snprintf(b,sizeof b,tr("%zu clips, %s to %s"),size_t(5),"A","B");
  assert(std::string_view(b)=="5 段影片，A 至 B");
+ assert(std::string_view(tr("Pause all"))=="全部暫停");
+ assert(std::string_view(tr("Play all"))=="全部播放");
  chinese=false;
  assert(std::string_view(tr("Camera zoom"))=="Camera zoom");
  assert(std::string_view(tr("Save clip"))=="Save clip");

@@ -433,6 +433,11 @@ inline const char* tr(const char* english) {
         {"Minutes to wait before raising the same alarm again.", "再次發出相同警報的等待分鐘數。"},
         {"Writing a preset number moves the lens to that saved position.", "輸入預設位置編號，鏡頭將移至儲存的位置。"},
         {"This is the camera you are hearing", "目前正在監聽此攝影機"},
+        {"Pause all", "全部暫停"},
+        {"Play all", "全部播放"},
+        {"Stop this camera's stream and keep its last picture", "停止這台攝影機的串流並保留最後畫面"},
+        {"Stop every camera's stream and keep the last pictures", "停止所有攝影機的串流並保留最後畫面"},
+        {"Play every paused camera again", "重新播放所有已暫停的攝影機"},
     };
     const auto it = labels.find(english);
     return it == labels.end() ? english : it->second;
