@@ -42,6 +42,9 @@ enum class StandbyReason {
     // The cloud cannot reach it. Retried slowly, since ringing the doorbell
     // wakes it and nothing on this side can.
     Asleep,
+    // The battery that powers it is out of the lock. Retried slowly too, so it
+    // comes back by itself once the battery is put back.
+    BatteryRemoved,
     // Its battery is nearly flat. Waits for the user to connect anyway.
     LowBattery,
     // The session it carried ended. Waits for the user to watch again, since
@@ -72,11 +75,15 @@ public:
         int height = 0;
         int attempt = 0;
 
-        // A camera on a battery: its charge in percent as the cloud last heard
-        // it (-1 when unknown), and, in standby, why and when it next retries
-        // (only while asleep).
+        // A camera on a battery: the charge in percent of the battery that
+        // powers it and of a backup battery, if the lock has one, as the cloud
+        // last heard them (-1 when unknown or out); whether the powering
+        // battery is out; and, in standby, why and when it next retries (only
+        // while retrying by itself).
         bool onBattery = false;
         int battery = -1;
+        int batteryBackup = -1;
+        bool batteryRemoved = false;
         StandbyReason standby = StandbyReason::None;
         std::chrono::steady_clock::time_point retryAt{};
 
@@ -199,6 +206,7 @@ private:
     bool onBattery_ = false;
     bool asleep_ = false;
     bool lowBattery_ = false;
+    bool batteryRemoved_ = false;
 
     mutable std::mutex statusMutex_;
     Status status_;

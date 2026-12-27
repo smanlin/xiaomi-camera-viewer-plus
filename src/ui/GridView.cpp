@@ -55,12 +55,16 @@ std::string standbyNote(const CameraStream& stream) {
     const StreamWorker::Status status = stream.worker->status();
     char text[256];
     switch (status.standby) {
-    case StandbyReason::Asleep: {
+    case StandbyReason::Asleep:
+    case StandbyReason::BatteryRemoved: {
         const auto left = std::chrono::duration_cast<std::chrono::seconds>(
             status.retryAt - std::chrono::steady_clock::now());
-        std::snprintf(text, sizeof text,
-                      i18n::tr("Asleep; ringing the doorbell wakes it. Retrying in %ds"),
-                      static_cast<int>(std::max<long long>(left.count(), 0)));
+        std::snprintf(
+            text, sizeof text,
+            status.standby == StandbyReason::Asleep
+                ? i18n::tr("Asleep; ringing the doorbell wakes it. Retrying in %ds")
+                : i18n::tr("The main battery is out, so the camera has no power. Retrying in %ds"),
+            static_cast<int>(std::max<long long>(left.count(), 0)));
         return text;
     }
     case StandbyReason::LowBattery:
@@ -155,6 +159,31 @@ void letterbox(float boxWidth, float boxHeight, float contentWidth, float conten
     const float scale = std::min(boxWidth / contentWidth, boxHeight / contentHeight);
     size = ImVec2(contentWidth * scale, contentHeight * scale);
     offset = ImVec2((boxWidth - size.x) * 0.5f, (boxHeight - size.y) * 0.5f);
+}
+
+// The batteries of a camera on a battery, for its tile's footer. A lock may have
+// a main battery that powers the peephole and a backup that keeps the lock
+// working, or a single battery; each is shown only when it is in and its level
+// is known, and the main one is named only when there is a backup beside it.
+std::string batteryText(const StreamWorker::Status& status) {
+    if (!status.onBattery) {
+        return {};
+    }
+    const bool backup = status.batteryBackup >= 0;
+    char text[64];
+    std::string main;
+    if (status.batteryRemoved) {
+        main = i18n::tr("Main battery out");
+    } else if (status.battery >= 0) {
+        std::snprintf(text, sizeof text, backup ? i18n::tr("Main %d%%") : i18n::tr("Battery %d%%"),
+                      status.battery);
+        main = text;
+    }
+    if (!backup) {
+        return main;
+    }
+    std::snprintf(text, sizeof text, i18n::tr("Backup %d%%"), status.batteryBackup);
+    return main.empty() ? std::string(text) : std::format("{} · {}", main, text);
 }
 
 // Covers the video area of a tile that is not live on purpose with why, and a
@@ -348,10 +377,8 @@ void drawTile(App& app, size_t index, CameraStream& stream, ImVec2 size, bool fo
         }
         // A camera on a battery says how much is left, which is what decides
         // whether watching it for long is a good idea.
-        if (status.onBattery && status.battery >= 0) {
-            char battery[64];
-            std::snprintf(battery, sizeof battery, i18n::tr("Battery %d%%"), status.battery);
-            detail = detail.empty() ? std::string(battery) : std::format("{}  {}", battery, detail);
+        if (const std::string battery = batteryText(status); !battery.empty()) {
+            detail = detail.empty() ? battery : std::format("{}  {}", battery, detail);
         }
 
         // A recording has to be visible on a tile nobody is looking at, because

@@ -548,38 +548,52 @@ func openStream(request []byte) (*stream.Session, []byte) {
 
 // lockLowBattery is the charge, in percent, at or below which a door lock's
 // peephole is not opened unless the user insists. The peephole runs on the
-// lock's own lithium battery, which also powers face recognition, and live
+// lock's main lithium battery, which also powers face recognition, and live
 // view drains it by about ten percent an hour.
 const lockLowBattery = 10
 
 // openLockStream opens a door lock's peephole, which is a camera on a battery.
-// Its charge is read first, from the cloud's copy, so a nearly flat lock is not
-// drained further, and every answer says the camera runs on a battery.
+// The batteries are read first, from the cloud's copy, so a nearly flat lock is
+// not drained further and one without its main battery is not asked at all,
+// and every answer says the camera runs on a battery.
 func openLockStream(acc *cloud.Account, req openRequest) (*stream.Session, []byte) {
-	battery := acc.LockBattery(req.Did)
-	if battery >= 0 && battery <= lockLowBattery && !req.IgnoreLowBattery {
+	power := acc.LockPower(req.Did)
+	if !power.MainIn {
+		// The peephole has no power. Retried slowly, like a sleeping one, so
+		// it comes back by itself once the battery is put back.
 		return nil, lockResponse(
-			errString("bridge: the peephole battery is at %d%%; charge the lock", battery),
-			battery, "low_battery")
+			errString("bridge: the lock's main battery, which powers the peephole, is out"),
+			power, "battery_removed", "sleeping")
+	}
+	if power.Main >= 0 && power.Main <= lockLowBattery && !req.IgnoreLowBattery {
+		return nil, lockResponse(
+			errString("bridge: the peephole battery is at %d%%; charge the lock", power.Main),
+			power, "low_battery")
 	}
 	s, response := openCameraStream(acc, req)
-	return s, lockResponse(response, battery, "")
+	return s, lockResponse(response, power)
 }
 
 // lockResponse marks an open response as coming from a camera on a battery,
-// adds its charge when known and sets `flag`, if any. A failure because the
-// cloud cannot reach the peephole is marked as sleeping, which the app retries
-// slowly rather than every few seconds.
-func lockResponse(response []byte, battery int, flag string) []byte {
+// adds the battery levels that are known and sets each of `flags`. A failure
+// because the cloud cannot reach the peephole is marked as sleeping, which the
+// app retries slowly rather than every few seconds.
+func lockResponse(response []byte, power cloud.LockPower, flags ...string) []byte {
 	var fields map[string]any
 	if err := json.Unmarshal(response, &fields); err != nil {
 		return response
 	}
 	fields["on_battery"] = true
-	if battery >= 0 {
-		fields["battery"] = battery
+	if power.Main >= 0 {
+		fields["battery"] = power.Main
 	}
-	if flag != "" {
+	if power.Backup >= 0 {
+		fields["battery_backup"] = power.Backup
+	}
+	if !power.MainIn {
+		fields["battery_removed"] = true
+	}
+	for _, flag := range flags {
 		fields[flag] = true
 	}
 	if ok, _ := fields["ok"].(bool); !ok {

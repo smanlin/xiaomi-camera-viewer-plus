@@ -3,59 +3,68 @@ package main
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/spec8472/xiaomi-viewer/bridge/internal/cloud"
 )
 
-func TestLockResponseMarksABatteryCamera(t *testing.T) {
+func decodeLockResponse(t *testing.T, b []byte) map[string]any {
+	t.Helper()
 	var got map[string]any
-
-	ok := lockResponse(okResponse(map[string]any{"vendor": "cs2"}), 42, "")
-	if err := json.Unmarshal(ok, &got); err != nil {
+	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
+	return got
+}
+
+func TestLockResponseMarksABatteryCamera(t *testing.T) {
+	b := lockResponse(okResponse(map[string]any{"vendor": "cs2"}),
+		cloud.LockPower{Main: 42, Backup: 97, MainIn: true})
+	got := decodeLockResponse(t, b)
 	if got["ok"] != true || got["on_battery"] != true || got["battery"] != float64(42) ||
-		got["vendor"] != "cs2" || got["sleeping"] != nil {
-		t.Fatalf("success: %s", ok)
+		got["battery_backup"] != float64(97) || got["vendor"] != "cs2" ||
+		got["sleeping"] != nil || got["battery_removed"] != nil {
+		t.Fatalf("success: %s", b)
 	}
 
-	got = nil
-	unknown := lockResponse(okResponse(nil), -1, "")
-	if err := json.Unmarshal(unknown, &got); err != nil {
-		t.Fatal(err)
-	}
+	b = lockResponse(okResponse(nil), cloud.LockPower{Main: -1, Backup: -1, MainIn: true})
+	got = decodeLockResponse(t, b)
 	if _, has := got["battery"]; has {
-		t.Fatalf("an unknown charge must be left out: %s", unknown)
+		t.Fatalf("an unknown level must be left out: %s", b)
+	}
+	if _, has := got["battery_backup"]; has {
+		t.Fatalf("an unknown level must be left out: %s", b)
 	}
 }
 
 func TestLockResponseMarksASleepingPeephole(t *testing.T) {
+	power := cloud.LockPower{Main: 1, Backup: -1, MainIn: true}
 	for _, message := range []string{"xiaomi: rpc response code error", "xiaomi: device offline"} {
-		var got map[string]any
-		b := lockResponse(errString("%s", message), 1, "")
-		if err := json.Unmarshal(b, &got); err != nil {
-			t.Fatal(err)
-		}
+		b := lockResponse(errString("%s", message), power)
+		got := decodeLockResponse(t, b)
 		if got["ok"] != false || got["sleeping"] != true || got["on_battery"] != true {
 			t.Fatalf("%q: %s", message, b)
 		}
 	}
 
-	var got map[string]any
-	b := lockResponse(errString("bridge: vendor cs2: dial timeout"), 80, "")
-	if err := json.Unmarshal(b, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got["sleeping"] != nil {
+	b := lockResponse(errString("bridge: vendor cs2: dial timeout"), power)
+	if decodeLockResponse(t, b)["sleeping"] != nil {
 		t.Fatalf("a network failure is not sleep: %s", b)
 	}
 }
 
-func TestLockResponseCarriesTheLowBatteryFlag(t *testing.T) {
-	var got map[string]any
-	b := lockResponse(errString("bridge: the peephole battery is at 5%%; charge the lock"), 5, "low_battery")
-	if err := json.Unmarshal(b, &got); err != nil {
-		t.Fatal(err)
-	}
+func TestLockResponseCarriesItsFlags(t *testing.T) {
+	b := lockResponse(errString("bridge: the peephole battery is at 5%%; charge the lock"),
+		cloud.LockPower{Main: 5, Backup: -1, MainIn: true}, "low_battery")
+	got := decodeLockResponse(t, b)
 	if got["low_battery"] != true || got["battery"] != float64(5) || got["ok"] != false {
+		t.Fatalf("%s", b)
+	}
+
+	b = lockResponse(errString("bridge: the lock's main battery, which powers the peephole, is out"),
+		cloud.LockPower{Main: -1, Backup: 99, MainIn: false}, "battery_removed", "sleeping")
+	got = decodeLockResponse(t, b)
+	if got["battery_removed"] != true || got["sleeping"] != true ||
+		got["battery_backup"] != float64(99) || got["battery"] != nil {
 		t.Fatalf("%s", b)
 	}
 }

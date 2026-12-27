@@ -23,6 +23,9 @@ int main() {
  std::snprintf(b,sizeof b,tr("Asleep; ringing the doorbell wakes it. Retrying in %ds"),60);
  assert(std::string_view(b)=="貓眼休眠中，按門鈴可喚醒。60 秒後重試");
  assert(std::string_view(tr("Standby"))=="待機");
+ std::snprintf(b,sizeof b,tr("Backup %d%%"),99);
+ assert(std::string_view(b)=="小電池 99%");
+ assert(std::string_view(tr("Main battery out"))=="大電池未裝");
  chinese=false;
  assert(std::string_view(tr("Camera zoom"))=="Camera zoom");
  assert(std::string_view(tr("Save clip"))=="Save clip");

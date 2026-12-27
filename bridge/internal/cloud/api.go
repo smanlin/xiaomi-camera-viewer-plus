@@ -369,33 +369,84 @@ func (a *Account) CameraEvents(did, model string, begin, end int64) ([]CameraEve
 // cameraEventPages bounds the pages read for one span, 40 events each.
 const cameraEventPages = 50
 
-// The peephole battery of loock.lock.fcl201: siid 10 piid 1, in percent. The
-// lock's Bluetooth side has a battery of its own, which this is not.
+// The batteries of loock.lock.fcl201, as its plugin (1010898) reads them: the
+// removable main battery, which powers the peephole and face recognition, at
+// siid 10 piid 1; the small backup that keeps the lock working at siid 4 piid
+// 1003; and at siid 4 piid 1034 which of them is in (bit 0 main, bit 1 backup)
+// and whether USB power is connected (bit 2).
 const (
-	lockBatterySiid = 10
-	lockBatteryPiid = 1
+	lockMainSiid   = 10
+	lockMainPiid   = 1
+	lockBackupSiid = 4
+	lockBackupPiid = 1003
+	lockSlotsSiid  = 4
+	lockSlotsPiid  = 1034
 )
 
-// LockBattery reads the charge of a door lock's peephole battery as the cloud
-// last heard it, which it answers even while the peephole sleeps. It returns
-// -1 when the charge is unknown.
-func (a *Account) LockBattery(did string) int {
-	res, err := a.MiotGet(did, []MiotProp{{Siid: lockBatterySiid, Piid: lockBatteryPiid}})
-	if err != nil {
-		return -1
-	}
-	return parseLockBattery(res)
+// LockPower is what the cloud last heard about a door lock's batteries. Some
+// locks have a main and a backup battery, others a single one. A level is -1
+// when unknown, and always for a battery that is out, since the cloud keeps the
+// last level it heard from a battery that has since been taken out.
+type LockPower struct {
+	Main   int
+	Backup int
+	// Whether the main battery is in, as the lock reports it. Taken as in when
+	// the lock does not say.
+	MainIn bool
 }
 
-func parseLockBattery(res []byte) int {
+// LockPower reads a door lock's batteries from the cloud's copy, which answers
+// even while the peephole sleeps or has no power.
+func (a *Account) LockPower(did string) LockPower {
+	res, err := a.MiotGet(did, []MiotProp{
+		{Siid: lockMainSiid, Piid: lockMainPiid},
+		{Siid: lockBackupSiid, Piid: lockBackupPiid},
+		{Siid: lockSlotsSiid, Piid: lockSlotsPiid},
+	})
+	if err != nil {
+		return LockPower{Main: -1, Backup: -1, MainIn: true}
+	}
+	return parseLockPower(res)
+}
+
+func parseLockPower(res []byte) LockPower {
+	p := LockPower{Main: -1, Backup: -1, MainIn: true}
 	var v []struct {
+		Siid  int      `json:"siid"`
+		Piid  int      `json:"piid"`
 		Code  int      `json:"code"`
 		Value *float64 `json:"value"`
 	}
-	if json.Unmarshal(res, &v) != nil || len(v) == 0 || v[0].Code != 0 || v[0].Value == nil {
-		return -1
+	if json.Unmarshal(res, &v) != nil {
+		return p
 	}
-	return int(*v[0].Value)
+	backupIn := true
+	for _, e := range v {
+		if e.Code != 0 || e.Value == nil {
+			continue
+		}
+		n := int(*e.Value)
+		switch {
+		case e.Siid == lockMainSiid && e.Piid == lockMainPiid:
+			p.Main = n
+		case e.Siid == lockBackupSiid && e.Piid == lockBackupPiid:
+			p.Backup = n
+		case e.Siid == lockSlotsSiid && e.Piid == lockSlotsPiid:
+			// A lock running with neither battery in is not one that reports
+			// slots, so a value without either bit is not taken at its word.
+			if n&3 != 0 {
+				p.MainIn = n&1 != 0
+				backupIn = n&2 != 0
+			}
+		}
+	}
+	if !p.MainIn {
+		p.Main = -1
+	}
+	if !backupIn {
+		p.Backup = -1
+	}
+	return p
 }
 
 // IsDeviceAsleep reports the answers the cloud gives for a device it cannot

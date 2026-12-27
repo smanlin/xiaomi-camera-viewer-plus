@@ -449,6 +449,10 @@ inline const char* tr(const char* english) {
         {"Watch again", "繼續觀看"},
         {"Retry now", "立即重試"},
         {"Battery %d%%", "電量 %d%%"},
+        {"Main %d%%", "大電池 %d%%"},
+        {"Backup %d%%", "小電池 %d%%"},
+        {"Main battery out", "大電池未裝"},
+        {"The main battery is out, so the camera has no power. Retrying in %ds", "大電池已取下，貓眼沒有電源。%d 秒後重試"},
     };
     const auto it = labels.find(english);
     return it == labels.end() ? english : it->second;

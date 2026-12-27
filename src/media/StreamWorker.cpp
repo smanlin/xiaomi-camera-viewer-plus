@@ -148,7 +148,13 @@ void StreamWorker::run(D3D11Context* gpu) {
             std::scoped_lock lock(statusMutex_);
             status_.attempt = attempt;
         }
-        if (asleep_) {
+        if (asleep_ && batteryRemoved_) {
+            setStandby(StandbyReason::BatteryRemoved,
+                       std::format("The main battery is out, so the camera has no power. "
+                                   "Retrying in {}s",
+                                   static_cast<int>(delay.count())),
+                       std::chrono::steady_clock::now() + delay);
+        } else if (asleep_) {
             setStandby(StandbyReason::Asleep,
                        std::format("Asleep; ringing the doorbell wakes it. Retrying in {}s",
                                    static_cast<int>(delay.count())),
@@ -192,6 +198,7 @@ bool StreamWorker::session(D3D11Context& gpu) {
     }
     asleep_ = false;
     lowBattery_ = false;
+    batteryRemoved_ = false;
 
     // Logged in full because this is the line that matters when a camera will
     // not connect: model, address and channel are what distinguish a wrong
@@ -419,13 +426,16 @@ void StreamWorker::noteBattery(const Json& info) {
         return;
     }
     onBattery_ = true;
-    const int battery = info.value("battery", -1);
+    batteryRemoved_ = info.value("battery_removed", false);
 
+    // Every open reads the batteries afresh, so each answer replaces the last
+    // one whole; a level left out is one the cloud does not know or one for a
+    // battery that is out, and showing the previous figure would mislead.
     std::scoped_lock lock(statusMutex_);
     status_.onBattery = true;
-    if (battery >= 0) {
-        status_.battery = battery;
-    }
+    status_.battery = info.value("battery", -1);
+    status_.batteryBackup = info.value("battery_backup", -1);
+    status_.batteryRemoved = batteryRemoved_;
 }
 
 StreamWorker::Status StreamWorker::status() const {
