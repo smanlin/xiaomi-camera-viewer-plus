@@ -16,6 +16,7 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 
 - **米家智慧攝影機（mijia.camera.v1）**：舊韌體（實測 3.5.8_0188）沒有 MISS，改走 TUTK。支援即時影音、攝影機設定（經 miio）、記憶卡容量／格式化／退出、移動偵測與警報推播開關，以及記憶卡回放。回放透過 TUTK RDT 讀取相機的片段索引，片段時間精確，可在片段內定位、暫停及 1x／4x／16x 倍速；事件標示取自米家雲端的看家紀錄。
 - **雲台版 2K Pro（chuangmi.camera.021a04）**：記憶卡回放、片段內任意秒數定位、暫停、倍速、事件類型與跳至事件，以及雲台控制。
+- **記憶卡回放時間軸**：時間軸下方標出時間刻度；滑鼠滾輪以游標為中心放大，Shift 或 Ctrl+滾輪左右移動，按右鍵回到整天。
 - **跨地區裝置**：同一個小米帳號的裝置可能分在不同地區（例如在米家切到中國區時加入的裝置）。在「攝影機」頁勾選「同時列出這些地區的攝影機」即可一起管理，串流、回放、設定與雲端事件都會送到該裝置所屬地區的伺服器。
 - **鹿客智能鎖 V5 Max（loock.lock.fcl201）**：門鎖貓眼攝影機即時監看（H.265 2048x1536，含聲音）。
 
@@ -39,7 +40,7 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 | IMILAB EC3（chuangmi.camera.025b02） | ✓ | ✓ |
 | CW501D | 測試支援 | 依機型 |
 
-> 雲台、變焦、雙鏡頭、音訊與設定選項依機型及韌體而異。C701 Pro 雲台控制目前為實驗性功能。CW500 第二鏡頭回放需等待片段下載。mijia.camera.v1 與鹿客門鎖由維護者以自有設備實測，其他韌體版本未必相容。CW700S 只送一路影像，望遠鏡頭由控制盤的變焦切換（2.8 倍起），直播、1 到 9 倍變焦與記憶卡回放已由兩位使用者實機確認（上游 [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17)、[#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)）。IMILAB EC6 Dual Pro 的雲台鏡頭（雲台控制、記憶卡回放、高畫質 2880x1620 與設定）已由使用者實機確認（上游 #19）；固定鏡頭以「Add lens 2」加成第二格，和雲台鏡頭共用連線，記憶卡回放需等待片段下載，畫面（2880x1620）與回放已由同一位使用者實機確認。IMILAB EC3 的記憶卡回放（跳轉、暫停、4x/16x）與設定也已實機確認（上游 #19）。這兩款的事件和米家一樣取自雲端看家記錄，以米家的顏色標出人形、車輛、非機動車與一般移動，EC6 每格只標自己鏡頭的偵測；雲端事件與兩格同開時的暫停尚未實機確認。
+> 雲台、變焦、雙鏡頭、音訊與設定選項依機型及韌體而異。C701 Pro 雲台控制目前為實驗性功能。CW500 第二鏡頭回放需等待片段下載。mijia.camera.v1 與鹿客門鎖由維護者以自有設備實測，其他韌體版本未必相容。CW700S 只送一路影像，望遠鏡頭由控制盤的變焦切換（2.8 倍起），直播、1 到 9 倍變焦與記憶卡回放已由兩位使用者實機確認（上游 [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17)、[#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)）。IMILAB EC6 Dual Pro 的雲台鏡頭（雲台控制、記憶卡回放、高畫質 2880x1620 與設定）已由使用者實機確認（上游 #19）；固定鏡頭以「Add lens 2」加成第二格，和雲台鏡頭共用連線，記憶卡回放需等待片段下載，畫面（2880x1620）與回放已由同一位使用者實機確認。IMILAB EC3 的記憶卡回放（跳轉、暫停、4x/16x）與設定也已實機確認（上游 #19）；EC3 可左右轉動（不能上下），尚未實機確認。這兩款的事件和米家一樣取自雲端看家記錄，以米家的顏色標出人形、車輛、非機動車與一般移動，EC6 每格只標自己鏡頭的偵測，EC6 的事件標記與兩格同開時的暫停已由使用者實機確認。EC3 較早的事件依米家外掛改從帳號裝置資料讀取（只標一般移動），尚未實機確認。
 
 ### 建置與使用
 
@@ -66,6 +67,7 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 
 - **Mijia Smart Camera (mijia.camera.v1)**: older firmware (tested on 3.5.8_0188) has no MISS, so it is reached over TUTK. Live video and audio, camera settings (over miio), microSD capacity / format / unmount, motion detection and alert switches, and microSD playback. Playback reads the camera's own clip index over TUTK RDT, so clip times are exact, with in-clip seeking, pause and 1x/4x/16x speed; event marks come from Mi Home's cloud motion records.
 - **2K Pro PTZ (chuangmi.camera.021a04)**: microSD playback with in-clip seeking, pause, speed, event types and jump-to-event, plus pan/tilt.
+- **microSD playback bar**: time labels under the bar; the wheel zooms it about the pointer, Shift+wheel or Ctrl+wheel moves along it, and a right click shows the whole day.
 - **Devices in several regions**: one Xiaomi account can hold devices in different regions (for example a device added while Mi Home was set to China). Tick the extra regions on the Cameras page; streaming, playback, settings and cloud events then go to each device's own region.
 - **Loock Smart Lock V5 Max (loock.lock.fcl201)**: live view of the door lock's peephole camera (H.265 2048x1536 with audio).
 
@@ -89,7 +91,7 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 | IMILAB EC3 (chuangmi.camera.025b02) | ✓ | ✓ |
 | CW501D | Provisional | Model-dependent |
 
-> PTZ, zoom, dual-lens functions, audio and settings vary by model and firmware. C701 Pro PTZ is experimental. CW500 second-lens playback requires a segment download. The mijia.camera.v1 and the Loock lock were tested on the maintainer's own devices; other firmware may differ. The CW700S sends one picture and switches to its telephoto sensor through the pad's zoom (from 2.8x); live view, the 1x to 9x zoom and SD playback have been confirmed by two owners (upstream [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17), [#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)). The IMILAB EC6 Dual Pro's pan-tilt lens (pan and tilt, SD playback, 2880x1620 at High and its settings) has been confirmed by an owner (upstream #19); its fixed lens is added as a second tile with Add lens 2, shares the camera session and plays SD clips after a segment download; its picture (2880x1620) and playback were confirmed by the same owner. The IMILAB EC3's SD playback (seeking, pause, 4x/16x) and settings have been confirmed too (upstream #19). For both, detections come from the cloud's alarm event list, as in Mi Home, marked in Mi Home's colours for a person, a vehicle, a non-motor vehicle and plain motion, each EC6 tile showing only its own lens's; the cloud events and pausing with both EC6 tiles open have not been confirmed on a camera yet.
+> PTZ, zoom, dual-lens functions, audio and settings vary by model and firmware. C701 Pro PTZ is experimental. CW500 second-lens playback requires a segment download. The mijia.camera.v1 and the Loock lock were tested on the maintainer's own devices; other firmware may differ. The CW700S sends one picture and switches to its telephoto sensor through the pad's zoom (from 2.8x); live view, the 1x to 9x zoom and SD playback have been confirmed by two owners (upstream [#17](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/17), [#19](https://github.com/lubos-hnanicek/xiaomi-camera-viewer/issues/19)). The IMILAB EC6 Dual Pro's pan-tilt lens (pan and tilt, SD playback, 2880x1620 at High and its settings) has been confirmed by an owner (upstream #19); its fixed lens is added as a second tile with Add lens 2, shares the camera session and plays SD clips after a segment download; its picture (2880x1620) and playback were confirmed by the same owner. The IMILAB EC3's SD playback (seeking, pause, 4x/16x) and settings have been confirmed too (upstream #19); the EC3 pans left and right (it does not tilt), not yet confirmed on a camera. For both, detections come from the cloud's alarm event list, as in Mi Home, marked in Mi Home's colours for a person, a vehicle, a non-motor vehicle and plain motion, each EC6 tile showing only its own lens's; the EC6's marks and pausing with both of its tiles open have been confirmed by an owner. The EC3's earlier events are read from the account's device data, as its Mi Home plugin does (plain motion only), not yet confirmed on a camera.
 
 ### Build and use
 

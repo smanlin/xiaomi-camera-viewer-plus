@@ -140,13 +140,18 @@ Selected CS2 fixes were also ported from later upstream commits:
   takes event kinds from the cloud, so it gets the 2K Pro's playback without
   the RDT event index. Its MIoT controls come from the public
   [025b02 specification](https://home.miot-spec.com/spec/chuangmi.camera.025b02).
-  An owner confirmed its SD playback and settings (upstream issue #19).
+  An owner confirmed its SD playback and settings (upstream issue #19). It
+  pans left and right only: the plugin sends it MISS 0x112 with operations 1
+  and 2 and shows no up or down arrows for it.
 - For the mijia.camera.v1, the EC3 and the EC6 Dual Pro, detections come from
   the cloud's alarm event list (`/common/app/get/eventlist` on the
   business.smartcamera host), as their Mi Home plugins read it. `CarDetected`
   and `NonmotorDetected`, which only the cloud names, are kept as codes 100 and
   101, and each event's `channel` says which lens of a two-lens camera it came
-  from.
+  from. For the EC3 the plugin first reads the camera's `upgradeTime` from
+  `/miot/camera/app/v2/get/alarmSwitch` and takes the days before it from the
+  account's device data (`/user/get_user_device_data`, type `event`, key
+  `motion`) instead; those events say only that something moved.
 - Dual-lens CW500 sessions are pooled by device. When both logical lenses are
   open, one video-start command enables `videoquality` and `videoquality2`, and
   the two interleaved pictures are demultiplexed into the two existing frame
