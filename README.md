@@ -16,7 +16,7 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 
 - **米家智慧攝影機（mijia.camera.v1）**：舊韌體（實測 3.5.8_0188）沒有 MISS，改走 TUTK。支援即時影音、攝影機設定（經 miio）、記憶卡容量／格式化／退出、移動偵測與警報推播開關，以及記憶卡回放。回放透過 TUTK RDT 讀取相機的片段索引，片段時間精確，可在片段內定位、暫停及 1x／4x／16x 倍速；事件標示取自米家雲端的看家紀錄。
 - **雲台版 2K Pro（chuangmi.camera.021a04）**：記憶卡回放、片段內任意秒數定位、暫停、倍速、事件類型與跳至事件，以及雲台控制。
-- **記憶卡回放時間軸**：時間軸下方標出時間刻度；滑鼠滾輪以游標為中心放大，Shift 或 Ctrl+滾輪左右移動，按右鍵回到整天。
+- **記憶卡回放時間軸**：時間軸下方標出時間刻度；滑鼠滾輪或 Ctrl+滾輪以游標為中心縮放，放大後 Shift+滾輪左右移動，按右鍵回到整天。
 - **跨地區裝置**：同一個小米帳號的裝置可能分在不同地區（例如在米家切到中國區時加入的裝置）。在「攝影機」頁勾選「同時列出這些地區的攝影機」即可一起管理，串流、回放、設定與雲端事件都會送到該裝置所屬地區的伺服器。
 - **鹿客智能鎖 V5 Max（loock.lock.fcl201）**：門鎖貓眼攝影機即時監看（H.265 2048x1536，含聲音）。
 
@@ -67,7 +67,7 @@ Based on the [Taiwan bilingual edition](https://github.com/SolorTian/xiaomi-came
 
 - **Mijia Smart Camera (mijia.camera.v1)**: older firmware (tested on 3.5.8_0188) has no MISS, so it is reached over TUTK. Live video and audio, camera settings (over miio), microSD capacity / format / unmount, motion detection and alert switches, and microSD playback. Playback reads the camera's own clip index over TUTK RDT, so clip times are exact, with in-clip seeking, pause and 1x/4x/16x speed; event marks come from Mi Home's cloud motion records.
 - **2K Pro PTZ (chuangmi.camera.021a04)**: microSD playback with in-clip seeking, pause, speed, event types and jump-to-event, plus pan/tilt.
-- **microSD playback bar**: time labels under the bar; the wheel zooms it about the pointer, Shift+wheel or Ctrl+wheel moves along it, and a right click shows the whole day.
+- **microSD playback bar**: time labels under the bar; the wheel or Ctrl+wheel zooms it about the pointer, Shift+wheel moves along it once zoomed in, and a right click shows the whole day.
 - **Devices in several regions**: one Xiaomi account can hold devices in different regions (for example a device added while Mi Home was set to China). Tick the extra regions on the Cameras page; streaming, playback, settings and cloud events then go to each device's own region.
 - **Loock Smart Lock V5 Max (loock.lock.fcl201)**: live view of the door lock's peephole camera (H.265 2048x1536 with audio).
 
