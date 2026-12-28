@@ -1,6 +1,7 @@
 #include "media/SdPlayer.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <exception>
 #include <format>
@@ -112,8 +113,24 @@ int sdKindPriority(int32_t kind) {
     case kSdKindKnownFace: return 9;
     case kSdKindBabyCry: return 14;
     case kSdKindCalling: return 50;
+    case kSdKindNonMotor: return 55;
+    case kSdKindVehicle: return 60;
     default: return 5;
     }
+}
+
+// Whether an event from the cloud's list belongs to this tile's lens. The list
+// names a two-lens camera's lens by storage channel, 0 or 10, or 1 and 11 for
+// a picture recorded at standard quality, as Mi Home's plugin for the EC6 Dual
+// Pro reads it. An event that names none belongs to every lens.
+bool eventOnLens(const Json& entry, uint32_t lens) {
+    const std::string channel = entry.value("channel", std::string{});
+    unsigned value = 0;
+    const auto [end, error] = std::from_chars(channel.data(), channel.data() + channel.size(), value);
+    if (channel.empty() || error != std::errc{} || end != channel.data() + channel.size()) {
+        return true;
+    }
+    return value / 10 == lens / 10;
 }
 
 std::string avError(int code) {
@@ -682,7 +699,7 @@ void SdPlayer::loadCatalogue() {
 
     // The event index is kept per local day. Newest first, since that is the
     // day the browser opens on.
-    if (sdPlaybackQuirks(camera_.model).eventKinds) {
+    if (sdPlaybackQuirks(camera_.model).knowsEventKinds()) {
         std::deque<std::string> days;
         {
             std::scoped_lock lock(clipsMutex_);
@@ -699,10 +716,11 @@ void SdPlayer::loadCatalogue() {
 }
 
 void SdPlayer::loadEventDay(const std::string& day) {
-    // A legacy v1 has no event index the bridge can read; its alarm events
-    // come from the cloud instead, which holds what the alarm uploaded.
+    // A legacy v1 has no event index the bridge can read, and Mi Home reads the
+    // EC3's and EC6 Dual Pro's from the cloud; their alarm events come from the
+    // cloud, which holds what the alarm uploaded.
     const Json answer =
-        isMijiaV1(camera_.model)
+        sdPlaybackQuirks(camera_.model).cloudEvents
             ? Bridge::instance().call("camera.events", Json{
                                                            {"user_id", account_.userId},
                                                            {"region", account_.region},
@@ -720,10 +738,14 @@ void SdPlayer::loadEventDay(const std::string& day) {
     }
 
     const Json events = answer.value("events", Json::array());
+    const uint32_t lens = fileChannel();
     size_t marked = 0;
     {
         std::scoped_lock lock(clipsMutex_);
         for (const auto& entry : events) {
+            if (!eventOnLens(entry, lens)) {
+                continue;
+            }
             const int64_t at = entry.value("start", int64_t{0});
             const int32_t kind = entry.value("kind", kSdKindPlain);
             if (at > 0) {

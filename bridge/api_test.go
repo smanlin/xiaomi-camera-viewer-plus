@@ -405,6 +405,8 @@ func TestCloudEventKind(t *testing.T) {
 		"PeopleMotion:BabyCry":      7,
 		"Pet":                       3,
 		"KnownFace:Face":            5,
+		"PeopleMotion:CarDetected":  100,
+		"NonmotorDetected":          101,
 		"":                          -1,
 		"AI":                        -1,
 	}

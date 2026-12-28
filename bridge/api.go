@@ -409,7 +409,9 @@ func handleCloudRaw(request []byte) []byte {
 // handleCameraEvents answers one local day of a camera's cloud alarm events,
 // with each event's kinds folded into the SD event codes the viewer uses
 // (recordings.Event's kind: 0 motion, 1 person, 3 pet, 4 face, 5 known face,
-// 7 baby crying; -1 anything else). Local build only.
+// 7 baby crying; 100 vehicle and 101 non-motor vehicle, which only the cloud
+// names; -1 anything else) and the lens it came from on a two-lens camera.
+// Local build only.
 func handleCameraEvents(request []byte) []byte {
 	var req struct {
 		UserID string `json:"user_id"`
@@ -440,6 +442,7 @@ func handleCameraEvents(request []byte) []byte {
 			"start":    e.Start,
 			"kind":     cloudEventKind(e.Types),
 			"duration": e.Duration,
+			"channel":  e.Channel,
 		})
 	}
 	return okResponse(map[string]any{"events": out})
@@ -452,6 +455,10 @@ func cloudEventKind(types string) int {
 	for _, t := range strings.Split(types, ":") {
 		rank, code := -1, -1
 		switch t {
+		case "CarDetected":
+			rank, code = 130, 100
+		case "NonmotorDetected":
+			rank, code = 125, 101
 		case "BabyCry":
 			rank, code = 100, 7
 		case "KnownFace":

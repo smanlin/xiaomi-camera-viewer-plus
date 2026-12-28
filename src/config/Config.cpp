@@ -214,6 +214,7 @@ SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
         quirks.seeksInClip = true;
         quirks.resumeLiveOnStop = true;
         quirks.eventKinds = true;
+        quirks.cloudEvents = true;
         quirks.fastSpeeds = true;
         return quirks;
     }
@@ -235,10 +236,13 @@ SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
         // diagnostics: about 10,400 clips there and as many on the fixed lens's
         // channel 10), and Mi Home's plugin plays the pan-tilt lens with
         // autoswitchtolive 0, offset, speed and avchannelmerge 1, as it does the
-        // 2K Pro. Confirmed on a camera in upstream #19.
+        // 2K Pro. Confirmed on a camera in upstream #19. The plugin reads
+        // detections from the cloud, person, vehicle and non-motor vehicle
+        // among them, each naming its lens.
         quirks.autoSwitchToLive = false;
         quirks.seeksInClip = true;
         quirks.fastSpeeds = true;
+        quirks.cloudEvents = true;
     } else if (isCw700s(model)) {
         // Not measured on hardware. Its card's index reads over TCP like the
         // CW400's (upstream #17's diagnostics), and Mi Home's plugin plays it
@@ -247,9 +251,9 @@ SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
         quirks.seeksInClip = true;
         quirks.fastSpeeds = true;
     } else if (isEc3(model)) {
-        // Not measured on hardware. In upstream #19's diagnostics the camera
-        // chose UDP for every session and its index (about 9,600 clips) read
-        // over it. Mi Home's plugin (1002859) asks it for a clip with
+        // Confirmed on a camera in upstream #19, whose diagnostics showed it
+        // choosing UDP for every session and its index (about 9,600 clips)
+        // reading over it. Mi Home's plugin (1002859) asks it for a clip with
         // autoswitchtolive 0, offset and a speed of 1, 4 or 16, and goes back
         // to live with a media start, as it does the 2K Pro. It takes the kind
         // of each event from the cloud, not from RDT command 11.
@@ -258,6 +262,7 @@ SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
         quirks.seeksInClip = true;
         quirks.resumeLiveOnStop = true;
         quirks.fastSpeeds = true;
+        quirks.cloudEvents = true;
     }
     return quirks;
 }

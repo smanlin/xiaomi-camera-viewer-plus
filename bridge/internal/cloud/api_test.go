@@ -78,6 +78,15 @@ func TestGetBaseURLTaiwan(t *testing.T) {
 	}
 }
 
+func TestEventChannelTakesAStringOrANumber(t *testing.T) {
+	cases := map[string]string{`"10"`: "10", `0`: "0", `null`: "", ``: ""}
+	for in, want := range cases {
+		if got := eventChannel(json.RawMessage(in)); got != want {
+			t.Errorf("eventChannel(%s) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestBusinessBaseURL(t *testing.T) {
 	cases := map[string]string{
 		"tw": "https://sg.business.smartcamera.api.io.mi.com",

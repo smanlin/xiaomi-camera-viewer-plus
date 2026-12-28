@@ -305,6 +305,9 @@ type CameraEvent struct {
 	Start    int64   // Unix seconds
 	Types    string  // "ObjectMotion", or several joined by ':'
 	Duration float64 // seconds of uploaded clip
+	// The lens on a two-lens camera, as its storage channel ("0", "10", or
+	// "1" and "11" for standard quality); empty when the list does not say.
+	Channel string
 }
 
 // businessBaseURL is the smart-camera business API host for a region. A
@@ -324,7 +327,8 @@ func businessBaseURL(region string) string {
 // (Unix seconds), as Mi Home's camera plugin reads them for its timeline. Only
 // motion detected while the camera's alarm is on, within its hours, is there.
 // Local build only: used for mijia.camera.v1, whose own event index sits
-// behind TUTK RDT.
+// behind TUTK RDT, and for the IMILAB EC3 and EC6 Dual Pro, whose Mi Home
+// plugins (1002859, 1018838) read their timelines with this same request.
 func (a *Account) CameraEvents(did, model string, begin, end int64) ([]CameraEvent, error) {
 	var events []CameraEvent
 	endMs := end * 1000
@@ -342,9 +346,10 @@ func (a *Account) CameraEvents(did, model string, begin, end int64) ([]CameraEve
 			Description string `json:"description"`
 			Data        struct {
 				Units []struct {
-					CreateTime int64   `json:"createTime"`
-					EventType  string  `json:"eventType"`
-					Duration   float64 `json:"duration"`
+					CreateTime int64           `json:"createTime"`
+					EventType  string          `json:"eventType"`
+					Duration   float64         `json:"duration"`
+					Channel    json.RawMessage `json:"channel"`
 				} `json:"thirdPartPlayUnits"`
 				NextTime   int64 `json:"nextTime"`
 				IsContinue bool  `json:"isContinue"`
@@ -357,7 +362,12 @@ func (a *Account) CameraEvents(did, model string, begin, end int64) ([]CameraEve
 			return events, fmt.Errorf("xiaomi: event list: %s (%d)", v.Description, v.Code)
 		}
 		for _, u := range v.Data.Units {
-			events = append(events, CameraEvent{Start: u.CreateTime / 1000, Types: u.EventType, Duration: u.Duration})
+			events = append(events, CameraEvent{
+				Start:    u.CreateTime / 1000,
+				Types:    u.EventType,
+				Duration: u.Duration,
+				Channel:  eventChannel(u.Channel),
+			})
 		}
 		// The next page is asked for with the same begin and the end moved to
 		// nextTime, as the plugin does.
@@ -367,6 +377,16 @@ func (a *Account) CameraEvents(did, model string, begin, end int64) ([]CameraEve
 		endMs = v.Data.NextTime
 	}
 	return events, nil
+}
+
+// eventChannel reads an event's lens, which the list may send as a string or
+// as a number, and gives "" when it sends neither.
+func eventChannel(raw json.RawMessage) string {
+	s := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if s == "null" {
+		return ""
+	}
+	return s
 }
 
 // cameraEventPages bounds the pages read for one span, 40 events each.

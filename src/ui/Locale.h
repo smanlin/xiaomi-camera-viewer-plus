@@ -87,6 +87,8 @@ inline const char* tr(const char* english) {
         {"Pet", "寵物"},
         {"Face", "人臉"},
         {"Known face", "熟人"},
+        {"Vehicle", "車輛"},
+        {"Non-motor vehicle", "非機動車"},
         {"Baby crying", "嬰兒哭聲"},
         {"Call", "呼叫"},
         {"Abnormal sound", "異常聲音"},

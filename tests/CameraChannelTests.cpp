@@ -90,7 +90,7 @@ int main() {
         assert(ec3.transport.empty());
         assert(!ec3.autoSwitchToLive);
         assert(ec3.seeksInClip && ec3.resumeLiveOnStop && ec3.fastSpeeds);
-        assert(!ec3.eventKinds);
+        assert(!ec3.eventKinds && ec3.cloudEvents && ec3.knowsEventKinds());
 
         const xv::SdPlaybackQuirks cw400 = xv::sdPlaybackQuirks("isa.camera.hlc8a");
         assert(cw400.transport == "tcp");
@@ -153,7 +153,7 @@ int main() {
         const xv::SdPlaybackQuirks ec6 = xv::sdPlaybackQuirks("chuangmi.camera.068ac1");
         assert(ec6.transport == "tcp");
         assert(!ec6.autoSwitchToLive && ec6.seeksInClip && ec6.fastSpeeds);
-        assert(!ec6.resumeLiveOnStop && !ec6.eventKinds);
+        assert(!ec6.resumeLiveOnStop && !ec6.eventKinds && ec6.cloudEvents);
     }
 
     assert(isC500("mxiang.camera.c500en"));
