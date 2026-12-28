@@ -95,7 +95,7 @@ func OpenLegacy(cfg LegacyConfig) (*Session, error) {
 		quality:    cfg.Quality,
 		frames:     make(chan *Frame, queueDepth),
 		done:       make(chan struct{}),
-		rdtFeed:    make(chan rdtMessage, feedDepth),
+		rdtFeed:    make(chan rdtMessage, rdtFeedDepth),
 		replyFeed:  make(chan reply, feedDepth),
 		Protocol:   conn.Protocol(),
 		RemoteAddr: conn.RemoteAddr().String(),

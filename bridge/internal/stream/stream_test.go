@@ -501,3 +501,24 @@ func TestZoomOutsideTheRangeIsRefused(t *testing.T) {
 		t.Fatal("a refused zoom must not be remembered")
 	}
 }
+
+// A busy day's event index came in as 17 pages in one burst, and all but the
+// first and the last eight were dropped before Events could read them.
+func TestRDTFeedHoldsADaysEventPagesInOneBurst(t *testing.T) {
+	session := &Session{rdtFeed: make(chan rdtMessage, rdtFeedDepth)}
+	const pages = 17
+	burst := make([]rdtMessage, pages)
+	for i := range burst {
+		burst[i] = rdtMessage{Cmd: 11, Payload: []byte{byte(i + 1)}}
+	}
+	session.deliverRDT(burst, nil)
+
+	if got := len(session.rdtFeed); got != pages {
+		t.Fatalf("feed holds %d pages, want %d", got, pages)
+	}
+	for i := 1; i <= pages; i++ {
+		if m := <-session.rdtFeed; m.Payload[0] != byte(i) {
+			t.Fatalf("page %d came out as %d", i, m.Payload[0])
+		}
+	}
+}
