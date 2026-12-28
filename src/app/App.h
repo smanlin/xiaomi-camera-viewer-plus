@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <array>
+#include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
@@ -83,6 +84,16 @@ struct CameraStream {
     bool miotRefreshQueued = false;
     std::string miotError;
     std::string miotBusyLabel;
+
+    // What the running or last task was. A read that fails replaces the
+    // settings with its error, as there is nothing to show; a write or an
+    // action that fails is shown beside its own row or button instead, under
+    // the key of the property or action it was for.
+    enum class MiotOp { Read, Write, Action };
+    MiotOp miotOp = MiotOp::Read;
+    std::string miotOpKey;
+    std::string miotOpError;
+    std::chrono::steady_clock::time_point miotOpFinished{};
 };
 
 enum class Screen {

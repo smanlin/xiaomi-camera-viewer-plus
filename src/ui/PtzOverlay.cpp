@@ -4,6 +4,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -391,6 +392,14 @@ void drawQuickControls(App& app, CameraStream& stream, const PadMetrics& pad,
     }
 
     ImGui::EndDisabled();
+
+    // A change that did not take is said beside the pointer for a few seconds,
+    // which is where the button that made it was, without resizing the pad.
+    if (stream.miotOp == CameraStream::MiotOp::Write && !stream.miotOpError.empty() &&
+        std::chrono::steady_clock::now() - stream.miotOpFinished < std::chrono::seconds(6) &&
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
+        ImGui::SetTooltip("%s: %s", i18n::tr("Not applied"), stream.miotOpError.c_str());
+    }
 }
 
 void drawListenControl(App& app, CameraStream& stream, const PadMetrics& pad,

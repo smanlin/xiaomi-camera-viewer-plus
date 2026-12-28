@@ -1694,9 +1694,14 @@ void App::pumpTasks() {
         }
 
         stream->miotBusyLabel.clear();
-        stream->miotError = *result;
-        if (result->empty()) {
-            stream->miotLoaded = true;
+        if (stream->miotOp == CameraStream::MiotOp::Read) {
+            stream->miotError = *result;
+            if (result->empty()) {
+                stream->miotLoaded = true;
+            }
+        } else {
+            stream->miotOpError = *result;
+            stream->miotOpFinished = std::chrono::steady_clock::now();
         }
 
         // Actions may change other properties, so read them again after success.
@@ -2653,6 +2658,7 @@ void App::loadSettingsFor(CameraStream& stream) {
     }
 
     stream.miotBusyLabel = "Reading settings";
+    stream.miotOp = CameraStream::MiotOp::Read;
     MiotClient* client = stream.miot.get();
     stream.miotTask.start([client]() -> std::string {
         std::string error;
@@ -2666,6 +2672,9 @@ void App::writeSetting(CameraStream& stream, const MiotProperty& property, const
     }
 
     stream.miotBusyLabel = std::format("Applying {}", property.label);
+    stream.miotOp = CameraStream::MiotOp::Write;
+    stream.miotOpKey = property.key;
+    stream.miotOpError.clear();
 
     MiotClient* client = stream.miot.get();
     const MiotProperty target = property;
@@ -2681,6 +2690,9 @@ void App::invokeAction(CameraStream& stream, const MiotAction& action) {
     }
 
     stream.miotBusyLabel = std::format("Running {}", action.label);
+    stream.miotOp = CameraStream::MiotOp::Action;
+    stream.miotOpKey = action.key;
+    stream.miotOpError.clear();
     stream.miotRefreshQueued = true;
 
     MiotClient* client = stream.miot.get();

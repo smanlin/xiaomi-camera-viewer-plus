@@ -666,10 +666,10 @@ const std::vector<MiotProperty> kLoockFcl201Properties = {
       {32, "Unlocked"}, {36, "Unlocked"}, {40, "Unlocked"}, {44, "Unlocked"},
       {48, "Left open too long"}, {52, "Left open too long"}, {56, "Left open too long"},
       {60, "Left open too long"}, {64, "Ajar"}, {68, "Ajar"}, {72, "Ajar"}, {76, "Ajar"}}},
-    {"main-battery", "Main battery (%)", "Status", 10, 1, MiotType::Int, false, 0, 0, 1, {},
-     "The removable battery that powers the peephole and face recognition."},
-    {"backup-battery", "Backup battery (%)", "Status", 4, 1003, MiotType::Int, false, 0, 0, 1, {},
-     "The small battery that keeps the lock itself working."},
+    {"main-battery", "Main battery", "Status", 10, 1, MiotType::Int, false, 0, 100, 1, {},
+     "The removable battery that powers the peephole and face recognition.", MiotUnit::Percent},
+    {"backup-battery", "Backup battery", "Status", 4, 1003, MiotType::Int, false, 0, 100, 1, {},
+     "The small battery that keeps the lock itself working.", MiotUnit::Percent},
     {"peephole-firmware", "Peephole firmware", "Status", 11, 13, MiotType::String, false},
     {"wifi-firmware", "Wi-Fi module firmware", "Status", 11, 10, MiotType::String, false},
 
@@ -694,20 +694,20 @@ const std::vector<MiotProperty> kLoockFcl201Properties = {
      "10 seconds its stay capture mode."},
     {"detection-distance", "Detection distance", "Recording", 8, 3, MiotType::Enum, true, 0, 0, 1,
      {{0, "About 3 m"}, {1, "About 1.5 m"}, {2, "About 0.8 m"}}},
-    {"recording-start", "Recording from", "Recording", 8, 4, MiotType::String, true, 0, 0, 1, {},
-     "24-hour HH:MM, then press Enter. The same start and end means all day."},
-    {"recording-end", "Recording until", "Recording", 8, 5, MiotType::String, true, 0, 0, 1, {},
-     "24-hour HH:MM, then press Enter. The same start and end means all day."},
+    {"recording-start", "Recording from", "Recording", 8, 4, MiotType::Time, true, 0, 0, 1, {},
+     "The same start and end means all day."},
+    {"recording-end", "Recording until", "Recording", 8, 5, MiotType::Time, true, 0, 0, 1, {},
+     "The same start and end means all day."},
 
     // --- Live view ---
     {"eco", "Live view only on events", "Live view", 7, 6, MiotType::Bool, true, 0, 0, 1, {},
      "The peephole sleeps until the doorbell is pressed or the lock raises an alert, which saves "
      "the battery. Off lets you watch at any time within the hours below, and the battery runs "
      "down several times faster. Mi Home's power saving mode turns it on."},
-    {"live-view-start", "Live view from", "Live view", 11, 8, MiotType::String, true, 0, 0, 1, {},
-     "24-hour HH:MM, then press Enter. The same start and end means all day."},
-    {"live-view-end", "Live view until", "Live view", 11, 9, MiotType::String, true, 0, 0, 1, {},
-     "24-hour HH:MM, then press Enter. The same start and end means all day."},
+    {"live-view-start", "Live view from", "Live view", 11, 8, MiotType::Time, true, 0, 0, 1, {},
+     "The same start and end means all day."},
+    {"live-view-end", "Live view until", "Live view", 11, 9, MiotType::Time, true, 0, 0, 1, {},
+     "The same start and end means all day."},
 
     // --- Indoor screen ---
     {"auto-screen-on", "Turn on when the doorbell rings", "Indoor screen", 11, 1, MiotType::Bool,
@@ -1109,7 +1109,8 @@ bool MiotClient::write(const MiotProperty& property, const Json& value, std::str
 }
 
 bool MiotClient::verify(const MiotProperty& property, const Json& value, std::string& error) {
-    if (property.type == MiotType::Bool || property.type == MiotType::Enum) {
+    if (property.type == MiotType::Bool || property.type == MiotType::Enum ||
+        property.type == MiotType::Time) {
         constexpr int kVerificationAttempts = 5;
         constexpr auto kVerificationInterval = std::chrono::seconds(1);
         Json lastValue;

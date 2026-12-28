@@ -16,11 +16,15 @@ enum class MiotType {
     Int,
     Enum,
     String,
+    // A time of day, sent as an "HH:MM" string.
+    Time,
 };
 
 enum class MiotUnit {
     Kibibytes,
     Bytes,
+    // A read-only level from 0 to 100, such as a battery's charge.
+    Percent,
 };
 
 struct MiotEnumOption {

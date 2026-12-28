@@ -168,6 +168,9 @@ int main() {
         assert(property(lock, "appear-delay")->siid == 11 && property(lock, "appear-delay")->piid == 5);
         assert(property(lock, "eco")->siid == 7 && property(lock, "eco")->piid == 6);
         assert(property(lock, "main-battery")->siid == 10 && !property(lock, "main-battery")->writable);
+        assert(property(lock, "main-battery")->unit == MiotUnit::Percent);
+        assert(property(lock, "recording-start")->type == MiotType::Time &&
+               property(lock, "live-view-end")->type == MiotType::Time);
         const MiotProperty* night = property(lock, "night-shot");
         assert(night != nullptr && night->siid == 7 && night->piid == 3 && night->options[0].value == 0 &&
                std::string_view(night->options[0].label) == "Auto");

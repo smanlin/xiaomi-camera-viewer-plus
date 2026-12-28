@@ -465,9 +465,7 @@ inline const char* tr(const char* english) {
         {"Unlocked", "未上鎖"},
         {"Left open too long", "門未關逾時"},
         {"Ajar", "門虛掩"},
-        {"Main battery (%)", "大電池 (%)"},
         {"The removable battery that powers the peephole and face recognition.", "可拆卸的鋰電池，供電給貓眼與人臉辨識。"},
-        {"Backup battery (%)", "小電池 (%)"},
         {"The small battery that keeps the lock itself working.", "維持門鎖本身運作的備用電池。"},
         {"Peephole firmware", "貓眼韌體"},
         {"Wi-Fi module firmware", "Wi-Fi 模組韌體"},
@@ -492,7 +490,6 @@ inline const char* tr(const char* english) {
         {"About 0.8 m", "約 0.8 公尺"},
         {"Recording from", "錄影時段開始"},
         {"Recording until", "錄影時段結束"},
-        {"24-hour HH:MM, then press Enter. The same start and end means all day.", "24 小時制 HH:MM，輸入後按 Enter。開始與結束相同表示全天。"},
         {"Live view", "實時畫面"},
         {"Live view only on events", "僅發生事件時可查看"},
         {"The peephole sleeps until the doorbell is pressed or the lock raises an alert, which saves the battery. Off lets you watch at any time within the hours below, and the battery runs down several times faster. Mi Home's power saving mode turns it on.", "貓眼平時休眠，按門鈴或門鎖發出警報時才喚醒，較省電。關閉後可在下方時段內隨時查看，但電池消耗會快上數倍。米家的省電模式會開啟此項。"},
@@ -508,6 +505,14 @@ inline const char* tr(const char* english) {
         {"Warning voice", "警告語音"},
         {"Voice 1", "語音一"},
         {"Voice 2", "語音二"},
+        {"Main battery", "大電池"},
+        {"Backup battery", "小電池"},
+        {"The same start and end means all day.", "開始與結束相同表示全天。"},
+        {"Saving...", "儲存中..."},
+        {"Saved", "已儲存"},
+        {"Not applied", "未套用"},
+        {"%s used of %s", "已用 %s，共 %s"},
+        {"Reading settings", "正在讀取設定"},
     };
     const auto it = labels.find(english);
     return it == labels.end() ? english : it->second;
