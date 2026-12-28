@@ -102,7 +102,7 @@ inline const char* tr(const char* english) {
         {"+10 s", "+10 秒"},
         {"+1 min", "+1 分"},
         {"Plays from this moment. Left and Right skip a clip; Shift+Left and Shift+Right step 10 seconds.", "從此時間點開始播放。左右鍵切換影片片段；Shift+左右鍵跳轉 10 秒。"},
-        {"The wheel zooms the bar and Shift+wheel moves along it. Right-click shows the whole day.", "滾輪縮放時間軸，Shift+滾輪左右移動；按右鍵回到整天。"},
+        {"The wheel zooms the bar and Shift+wheel or Ctrl+wheel moves along it. Right-click shows the whole day.", "滾輪縮放時間軸，Shift+滾輪或 Ctrl+滾輪左右移動；按右鍵回到整天。"},
         {"The camera plays from the start of the clip covering this moment. Left and Right skip a clip.", "攝影機會從涵蓋此時間點的影片片段開頭播放。左右鍵切換影片片段。"},
         {"Close", "關閉"},
         {"Close Mi Home live view first. This camera's live tiles will pause during collection. No footage or audio is saved, and nothing is uploaded.", "先關閉米家即時監看。診斷時會暫停此攝影機，不儲存影音，也不會上傳。"},
