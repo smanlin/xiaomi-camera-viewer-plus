@@ -156,6 +156,24 @@ int main() {
         assert(action(cameraActions("chuangmi.camera.068ac1"), "sd-format")->siid == 3);
     }
 
+    {
+        // The Loock lock has a table of its own, so settings no longer send the
+        // cloud an empty property list. Its 7.1 records people at the door, so
+        // it must not be the "on" key the live view pad treats as camera power.
+        const auto& lock = cameraProperties("loock.lock.fcl201");
+        assert(!lock.empty());
+        assert(property(lock, "on") == nullptr && property(lock, "motion-detection") == nullptr);
+        const MiotProperty* appear = property(lock, "appear-recording");
+        assert(appear != nullptr && appear->siid == 7 && appear->piid == 1);
+        assert(property(lock, "appear-delay")->siid == 11 && property(lock, "appear-delay")->piid == 5);
+        assert(property(lock, "eco")->siid == 7 && property(lock, "eco")->piid == 6);
+        assert(property(lock, "main-battery")->siid == 10 && !property(lock, "main-battery")->writable);
+        const MiotProperty* night = property(lock, "night-shot");
+        assert(night != nullptr && night->siid == 7 && night->piid == 3 && night->options[0].value == 0 &&
+               std::string_view(night->options[0].label) == "Auto");
+        assert(cameraActions("loock.lock.fcl201").empty());
+    }
+
     assert(cameraProperties("xiaomi.camera.unverified").empty());
     assert(cameraActions("xiaomi.camera.unverified").empty());
     return 0;

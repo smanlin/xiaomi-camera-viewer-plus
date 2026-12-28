@@ -652,6 +652,81 @@ const std::vector<MiotProperty> kC701ProProperties = {
       {8, "Uninitialized"}, {9, "Low space"}, {10, "Invalid files"}, {11, "Incompatible"}}},
 };
 
+// The Loock V5 Max smart lock (loock.lock.fcl201), whose peephole camera runs
+// on the lock's own battery. Read from the cloud's copy of its properties, so
+// opening settings does not wake the peephole; a change does reach the lock,
+// and fails while the peephole sleeps. Ids and meanings are from its MIoT spec
+// and Mi Home's plugin (1010898): 7.1 is not a camera switch here but whether
+// someone appearing is recorded, and the plugin's work modes are combinations
+// of 7.1, 11.5 and 7.6. Local build only.
+const std::vector<MiotProperty> kLoockFcl201Properties = {
+    // --- Status ---
+    {"door-state", "Door", "Status", 3, 1021, MiotType::Enum, false, 0, 0, 1,
+     {{16, "Locked"}, {20, "Locked"}, {24, "Locked"}, {28, "Locked"},
+      {32, "Unlocked"}, {36, "Unlocked"}, {40, "Unlocked"}, {44, "Unlocked"},
+      {48, "Left open too long"}, {52, "Left open too long"}, {56, "Left open too long"},
+      {60, "Left open too long"}, {64, "Ajar"}, {68, "Ajar"}, {72, "Ajar"}, {76, "Ajar"}}},
+    {"main-battery", "Main battery (%)", "Status", 10, 1, MiotType::Int, false, 0, 0, 1, {},
+     "The removable battery that powers the peephole and face recognition."},
+    {"backup-battery", "Backup battery (%)", "Status", 4, 1003, MiotType::Int, false, 0, 0, 1, {},
+     "The small battery that keeps the lock itself working."},
+    {"peephole-firmware", "Peephole firmware", "Status", 11, 13, MiotType::String, false},
+    {"wifi-firmware", "Wi-Fi module firmware", "Status", 11, 10, MiotType::String, false},
+
+    // --- Image ---
+    {"night-shot", "Night vision", "Image", 7, 3, MiotType::Enum, true, 0, 0, 1,
+     {{0, "Auto"}, {1, "On"}, {2, "Off"}}},
+    {"glimmer-full-color", "Low-light color", "Image", 11, 6, MiotType::Bool, true, 0, 0, 1, {},
+     "Keeps the picture in color when there is very little light."},
+    {"wdr-mode", "Wide dynamic range", "Image", 7, 5, MiotType::Bool, true, 0, 0, 1, {},
+     "Has no effect in black-and-white night vision."},
+    {"image-distortion-correction", "Distortion correction", "Image", 7, 8, MiotType::Bool, true},
+
+    // --- Recording ---
+    {"appear-recording", "Record when someone appears", "Recording", 7, 1, MiotType::Bool, true, 0,
+     0, 1, {},
+     "Off records only when the doorbell is pressed or the lock raises an alert. Mi Home's power "
+     "saving mode turns it off."},
+    {"appear-delay", "Start recording after", "Recording", 11, 5, MiotType::Enum, true, 0, 0, 1,
+     {{0, "At once"}, {5, "5 seconds"}, {10, "10 seconds"}, {15, "15 seconds"},
+      {30, "30 seconds"}, {60, "60 seconds"}},
+     "How long someone has to be at the door. At once is Mi Home's real-time monitoring mode, "
+     "10 seconds its stay capture mode."},
+    {"detection-distance", "Detection distance", "Recording", 8, 3, MiotType::Enum, true, 0, 0, 1,
+     {{0, "About 3 m"}, {1, "About 1.5 m"}, {2, "About 0.8 m"}}},
+    {"recording-start", "Recording from", "Recording", 8, 4, MiotType::String, true, 0, 0, 1, {},
+     "24-hour HH:MM, then press Enter. The same start and end means all day."},
+    {"recording-end", "Recording until", "Recording", 8, 5, MiotType::String, true, 0, 0, 1, {},
+     "24-hour HH:MM, then press Enter. The same start and end means all day."},
+
+    // --- Live view ---
+    {"eco", "Live view only on events", "Live view", 7, 6, MiotType::Bool, true, 0, 0, 1, {},
+     "The peephole sleeps until the doorbell is pressed or the lock raises an alert, which saves "
+     "the battery. Off lets you watch at any time within the hours below, and the battery runs "
+     "down several times faster. Mi Home's power saving mode turns it on."},
+    {"live-view-start", "Live view from", "Live view", 11, 8, MiotType::String, true, 0, 0, 1, {},
+     "24-hour HH:MM, then press Enter. The same start and end means all day."},
+    {"live-view-end", "Live view until", "Live view", 11, 9, MiotType::String, true, 0, 0, 1, {},
+     "24-hour HH:MM, then press Enter. The same start and end means all day."},
+
+    // --- Indoor screen ---
+    {"auto-screen-on", "Turn on when the doorbell rings", "Indoor screen", 11, 1, MiotType::Bool,
+     true},
+    {"screen-on-duration", "Screen-on time", "Indoor screen", 11, 2, MiotType::Enum, true, 0, 0, 1,
+     {{10, "10 seconds"}, {15, "15 seconds"}, {20, "20 seconds"}}},
+
+    // --- Loitering warning ---
+    {"loiter-warning", "Warn people who loiter", "Loitering warning", 11, 17, MiotType::Bool, true,
+     0, 0, 1, {},
+     "The lock speaks a warning when someone stays at the door. Only works while the peephole is "
+     "online."},
+    {"loiter-warning-time", "Warn after", "Loitering warning", 11, 18, MiotType::Enum, true, 0, 0, 1,
+     {{10, "10 seconds"}, {30, "30 seconds"}, {60, "60 seconds"}, {120, "120 seconds"},
+      {300, "300 seconds"}}},
+    {"loiter-warning-voice", "Warning voice", "Loitering warning", 11, 19, MiotType::Enum, true, 0,
+     0, 1, {{1, "Voice 1"}, {2, "Voice 2"}}},
+};
+
 // mijia.camera.v1 on pre-MISS firmware has no MIoT properties at all. Mi Home's
 // plugin (1000205) drives it with miio get_prop and set_* calls instead, which
 // go through the cloud's /home/rpc/<did>. The table gives each miio property a
@@ -843,6 +918,9 @@ const std::vector<MiotProperty>& cameraProperties(const std::string& model) {
     }
     if (isCw700s(model)) {
         return kCw700sProperties;
+    }
+    if (model == "loock.lock.fcl201") {
+        return kLoockFcl201Properties;
     }
     return usesDefaultProperties(model) ? kDefaultProperties : kNoProperties;
 }
