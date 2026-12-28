@@ -129,7 +129,17 @@ Selected CS2 fixes were also ported from later upstream commits:
   `{"operation":n}`, one lens plays from the card with the 2K Pro's request, and
   profile 3 is the top quality (2880x1620). An owner confirmed pan and tilt, the
   resolution, the settings and SD playback of the pan-tilt lens (upstream issue
-  #19). The fixed lens is not opened yet.
+  #19). The fixed lens is offered as a second tile the CW500's way: one
+  video-start command with `videoquality` and `videoquality2`, as the plugin
+  sends it, and SD playback that downloads its clips from channel 10. That part
+  has not been tested on a camera yet.
+- The IMILAB EC3 (`chuangmi.camera.025b02`) is a fixed single-lens camera whose
+  card catalogue read in full over UDP in upstream issue #19's diagnostics. Mi
+  Home's plugin for it (1002859) plays the card with the 2K Pro's request and
+  takes event kinds from the cloud, so it gets the 2K Pro's playback without
+  the RDT event index. Its MIoT controls come from the public
+  [025b02 specification](https://home.miot-spec.com/spec/chuangmi.camera.025b02).
+  Not yet tested on a camera.
 - Dual-lens CW500 sessions are pooled by device. When both logical lenses are
   open, one video-start command enables `videoquality` and `videoquality2`, and
   the two interleaved pictures are demultiplexed into the two existing frame

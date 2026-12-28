@@ -70,6 +70,11 @@ int main() {
     assert(hasMotor("chuangmi.camera.021a04"));
     assert(xv::ptzRepeatMs("chuangmi.camera.021a04") == 200);
     assert(xv::ptzRepeatMs("isa.camera.hlc8a") == 300);
+    assert(xv::isEc3("chuangmi.camera.025b02"));
+    assert(!isDualLens("chuangmi.camera.025b02"));
+    assert(!hasMotor("chuangmi.camera.025b02"));
+    assert(supportsSdPlayback("chuangmi.camera.025b02"));
+    assert(sdRecordingChannel("chuangmi.camera.025b02", "") == 0);
     {
         const xv::SdPlaybackQuirks pro = xv::sdPlaybackQuirks("chuangmi.camera.021a04");
         assert(pro.transport.empty());
@@ -78,6 +83,14 @@ int main() {
         assert(pro.resumeLiveOnStop);
         assert(pro.eventKinds);
         assert(pro.fastSpeeds);
+
+        // The EC3 is fixed and gets the 2K Pro's request, but not its event
+        // index, which Mi Home reads from the cloud for this model.
+        const xv::SdPlaybackQuirks ec3 = xv::sdPlaybackQuirks("chuangmi.camera.025b02");
+        assert(ec3.transport.empty());
+        assert(!ec3.autoSwitchToLive);
+        assert(ec3.seeksInClip && ec3.resumeLiveOnStop && ec3.fastSpeeds);
+        assert(!ec3.eventKinds);
 
         const xv::SdPlaybackQuirks cw400 = xv::sdPlaybackQuirks("isa.camera.hlc8a");
         assert(cw400.transport == "tcp");
@@ -120,13 +133,22 @@ int main() {
     assert(xv::cameraZoomMax("isa.camera.700sa") == 90);
     assert(xv::cameraZoomMax("isa.camera.500dh") == 0);
 
-    // EC6 Dual Pro: the pan-tilt lens alone for now, with its pad and the 2K
-    // Pro's playback request shape over TCP on channel 0.
+    // EC6 Dual Pro: the pan-tilt lens with its pad and the 2K Pro's playback
+    // request shape over TCP on channel 0, and the fixed lens as a second tile
+    // that records on channel 10 and cannot be turned.
     assert(xv::isEc6Dual("chuangmi.camera.068ac1"));
-    assert(!isDualLens("chuangmi.camera.068ac1"));
+    assert(isDualLens("chuangmi.camera.068ac1"));
     assert(hasMotor("chuangmi.camera.068ac1"));
     assert(supportsSdPlayback("chuangmi.camera.068ac1"));
     assert(sdRecordingChannel("chuangmi.camera.068ac1", "") == 0);
+    assert(sdRecordingChannel("chuangmi.camera.068ac1", "1") == 10);
+    {
+        xv::CameraConfig ec6;
+        ec6.model = "chuangmi.camera.068ac1";
+        assert(ec6.motorised());
+        ec6.channel = "1";
+        assert(!ec6.motorised());
+    }
     {
         const xv::SdPlaybackQuirks ec6 = xv::sdPlaybackQuirks("chuangmi.camera.068ac1");
         assert(ec6.transport == "tcp");

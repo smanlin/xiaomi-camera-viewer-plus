@@ -91,10 +91,16 @@ struct CameraConfig {
 // sdPlaybackQuirks.
 [[nodiscard]] bool isPtz2kPro(const std::string& model);
 
+// IMILAB EC3 outdoor camera (chuangmi.camera.025b02). Fixed, single-lens and on
+// storage channel 0, with the same RDT catalogue. Mi Home's plugin for it
+// (1002859) plays the card with the 2K Pro's request shape; see
+// sdPlaybackQuirks.
+[[nodiscard]] bool isEc3(const std::string& model);
+
 // IMILAB EC6 Dual Pro (chuangmi.camera.068ac1): a pan-tilt lens recording on
 // storage channel 0 and a fixed lens on channel 10. Mi Home's plugin for it
 // (1018838) is the 2K Pro's family and drives the pan-tilt lens with the same
-// motor command. Only the pan-tilt lens is opened for now.
+// motor command. The fixed lens is its second tile, opened the CW500's way.
 [[nodiscard]] bool isEc6Dual(const std::string& model);
 
 // Mijia Smart Camera 1080P (mijia.camera.v1). On pre-MISS firmware it streams

@@ -131,7 +131,11 @@ bool isDualLens(const std::string& model) {
            model.find("cw500") != std::string::npos ||
            model.find("500dh") != std::string::npos ||
            model.find("cw501d") != std::string::npos ||
-           model == "mxiang.camera.c500os";
+           model == "mxiang.camera.c500os" ||
+           // Mi Home's plugin asks the EC6 Dual Pro for both lenses with
+           // videoquality and videoquality2 in one video-start command, as the
+           // CW500 is asked, and its fixed lens records on channel 10.
+           isEc6Dual(model);
 }
 
 uint32_t sdRecordingChannel(const std::string& model, const std::string& channel) {
@@ -173,6 +177,10 @@ bool isPtz2kPro(const std::string& model) {
     return model == "chuangmi.camera.021a04";
 }
 
+bool isEc3(const std::string& model) {
+    return model == "chuangmi.camera.025b02";
+}
+
 AccountConfig accountForCamera(const AccountConfig& account, const CameraConfig& camera) {
     AccountConfig copy = account;
     if (!camera.region.empty()) {
@@ -191,7 +199,7 @@ bool supportsSdPlayback(const std::string& model) {
            model.find("cw501d") != std::string::npos ||
            model == "mxiang.camera.moc006" ||
            isC400(model) || isC301(model) || isC701(model) || isPtz2kPro(model) ||
-           isMijiaV1(model) || isCw700s(model) || isEc6Dual(model);
+           isMijiaV1(model) || isCw700s(model) || isEc6Dual(model) || isEc3(model);
 }
 
 SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
@@ -237,6 +245,18 @@ SdPlaybackQuirks sdPlaybackQuirks(const std::string& model) {
         // with autoswitchtolive 0, offset and speed, as it does the 2K Pro.
         quirks.autoSwitchToLive = false;
         quirks.seeksInClip = true;
+        quirks.fastSpeeds = true;
+    } else if (isEc3(model)) {
+        // Not measured on hardware. In upstream #19's diagnostics the camera
+        // chose UDP for every session and its index (about 9,600 clips) read
+        // over it. Mi Home's plugin (1002859) asks it for a clip with
+        // autoswitchtolive 0, offset and a speed of 1, 4 or 16, and goes back
+        // to live with a media start, as it does the 2K Pro. It takes the kind
+        // of each event from the cloud, not from RDT command 11.
+        quirks.transport.clear();
+        quirks.autoSwitchToLive = false;
+        quirks.seeksInClip = true;
+        quirks.resumeLiveOnStop = true;
         quirks.fastSpeeds = true;
     }
     return quirks;
