@@ -17,6 +17,7 @@
 
 #include "app/App.h"
 #include "app/Theme.h"
+#include "util/LocalTime.h"
 
 namespace xv {
 namespace {
@@ -35,31 +36,20 @@ public:
 
 private:
     [[nodiscard]] int64_t offsetFor(int64_t epoch) {
-        const auto instant = std::chrono::sys_seconds{std::chrono::seconds{epoch}};
-        if (valid_ && instant >= begin_ && instant < end_) {
+        if (valid_ && epoch >= begin_ && epoch < end_) {
             return offset_;
         }
 
-        try {
-            const auto* zone = std::chrono::current_zone();
-            const auto info = zone->get_info(instant);
-            begin_ = info.begin;
-            end_ = info.end;
-            offset_ = info.offset.count();
-            valid_ = true;
-        } catch (const std::exception&) {
-            // Without a time zone database the only honest thing to show is
-            // UTC, which is at least consistent with itself.
-            begin_ = std::chrono::sys_seconds::min();
-            end_ = std::chrono::sys_seconds::max();
-            offset_ = 0;
-            valid_ = true;
-        }
+        const auto span = wallclock::spanAt(epoch);
+        begin_ = span.begin;
+        end_ = span.end;
+        offset_ = span.offset;
+        valid_ = true;
         return offset_;
     }
 
-    std::chrono::sys_seconds begin_{};
-    std::chrono::sys_seconds end_{};
+    int64_t begin_ = 0;
+    int64_t end_ = 0;
     int64_t offset_ = 0;
     bool valid_ = false;
 };
@@ -721,15 +711,7 @@ void revealInstant(Browser& state, int64_t instant) {
 // Local wall-clock seconds back to Unix seconds, the inverse of LocalClock. The
 // earlier of two readings is taken in an hour a clock change repeats.
 int64_t localToEpoch(int64_t localSeconds) {
-    try {
-        const auto* zone = std::chrono::current_zone();
-        const auto sys = zone->to_sys(
-            std::chrono::local_seconds{std::chrono::seconds{localSeconds}},
-            std::chrono::choose::earliest);
-        return sys.time_since_epoch().count();
-    } catch (const std::exception&) {
-        return localSeconds; // as LocalClock: no zone database means UTC
-    }
+    return wallclock::toEpoch(localSeconds);
 }
 
 // Reads a moment typed into Go to: "14:30", "14:30:15", "12-24 14:30" or
