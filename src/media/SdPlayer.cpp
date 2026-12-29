@@ -208,6 +208,7 @@ void SdPlayer::close() {
     // it; joining first waits for a camera that has gone silent, which is
     // exactly the state playback-stop can leave behind. FetchRecording waits
     // on the same session, so this unblocks a download in flight too.
+    const auto began = std::chrono::steady_clock::now();
     closeSession();
 
     if (thread_.joinable()) {
@@ -221,6 +222,14 @@ void SdPlayer::close() {
     }
     if (saveThread_.joinable()) {
         saveThread_.join();
+    }
+    // Closing runs on the UI thread, so a slow one is a frozen window. Saying
+    // how long it took is what tells that apart from a hang elsewhere.
+    const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - began)
+                            .count();
+    if (waited >= 500) {
+        XV_INFO("{}: closing the card took {} ms", camera_.label(), waited);
     }
 
     clearFileQueue();

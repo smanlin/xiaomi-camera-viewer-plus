@@ -113,6 +113,11 @@ public:
     void start(D3D11Context& gpu, CameraConfig camera, AccountConfig account,
                bool ignoreLowBattery = false);
     void stop();
+    // The first half of stop(): tells the threads to finish and closes the
+    // session, which releases a read waiting on a camera that has gone quiet.
+    // Asking every worker first and joining afterwards lets them wind down
+    // together instead of one after another on the UI thread.
+    void requestStop();
 
     [[nodiscard]] bool running() const { return running_.load(std::memory_order_acquire); }
 
@@ -182,6 +187,9 @@ private:
     // Has the PTZ thread send the wanted zoom.
     void requestZoom();
     void setCurrentStream(Bridge::Stream stream);
+    // Hands over the open session, if it has not been taken already, so that
+    // exactly one caller closes it.
+    Bridge::Stream takeCurrentStream();
 
     // Everything one audio access unit is used for: remembering the format,
     // feeding the file if one is open, and feeding the speaker if this camera

@@ -1,9 +1,11 @@
 #include "media/StreamWorker.h"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <format>
 #include <string_view>
+#include <utility>
 
 #include "app/Log.h"
 #include "util/LocalTime.h"
@@ -81,15 +83,36 @@ void StreamWorker::start(D3D11Context& gpu, CameraConfig camera, AccountConfig a
     ptzThread_ = std::thread(&StreamWorker::ptzLoop, this);
 }
 
-void StreamWorker::stop() {
+void StreamWorker::requestStop() {
     stopping_.store(true, std::memory_order_release);
     ptzSignal_.notify_all();
 
+    // The worker may be blocked reading a camera that sends nothing for a
+    // while: a legacy v1 between connecting and its first frame, a lossy link
+    // in an outage. Waiting that out froze the window for seconds whenever the
+    // card was opened or a camera paused. Closing the session ends the read
+    // at once. A worker still opening its session cannot be cut short this
+    // way; it sees the flag as soon as the open returns.
+    if (Bridge::Stream stream = takeCurrentStream()) {
+        Bridge::instance().closeStream(stream);
+    }
+}
+
+void StreamWorker::stop() {
+    requestStop();
+
+    const auto began = std::chrono::steady_clock::now();
     if (thread_.joinable()) {
         thread_.join();
     }
     if (ptzThread_.joinable()) {
         ptzThread_.join();
+    }
+    const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - began)
+                            .count();
+    if (waited >= 500) {
+        XV_INFO("{}: stopping the stream took {} ms", camera_.label(), waited);
     }
 
     running_.store(false, std::memory_order_release);
@@ -349,9 +372,12 @@ bool StreamWorker::session(D3D11Context& gpu) {
     finishRecording();
 
     // Retire the handle before closing so a PTZ command in flight cannot follow
-    // a pointer that is about to be freed.
-    setCurrentStream(nullptr);
-    Bridge::instance().closeStream(stream);
+    // a pointer that is about to be freed. requestStop() may have closed it
+    // already, and closing a handle twice could close whatever session has
+    // since been given the same one.
+    if (Bridge::Stream mine = takeCurrentStream()) {
+        Bridge::instance().closeStream(mine);
+    }
 
     if (!stopping_.load(std::memory_order_acquire)) {
         if (!endReason.empty()) {
@@ -492,6 +518,11 @@ void StreamWorker::setCurrentStream(Bridge::Stream stream) {
     // handle is never closed while the PTZ thread is still inside the bridge.
     std::scoped_lock lock(streamMutex_);
     currentStream_ = stream;
+}
+
+Bridge::Stream StreamWorker::takeCurrentStream() {
+    std::scoped_lock lock(streamMutex_);
+    return std::exchange(currentStream_, nullptr);
 }
 
 void StreamWorker::ptzLoop() {

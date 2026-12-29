@@ -2122,6 +2122,13 @@ void App::stopStreams(bool preserveGlobalRecording) {
         stopGlobalRecording();
     }
     muteAll();
+    // Every worker is told first, so that they wind down side by side; joining
+    // each in turn made the window wait for the slowest of them several times.
+    for (auto& stream : streams_) {
+        if (stream->worker) {
+            stream->worker->requestStop();
+        }
+    }
     for (auto& stream : streams_) {
         if (stream->worker) {
             stream->worker->stop();
@@ -2178,6 +2185,16 @@ bool App::anyStreamPlaying() const {
 
 void App::togglePauseAll() {
     const bool pause = anyStreamPlaying();
+    if (pause) {
+        // As in stopStreams: tell every camera that is about to pause first,
+        // then wait for them, so they stop together.
+        for (auto& stream : streams_) {
+            if (!stream->paused && stream->config.enabled && stream->worker &&
+                !(cameraDiagnostics_.busy() && stream->config.did == diagnosticCameraDid_)) {
+                stream->worker->requestStop();
+            }
+        }
+    }
     for (auto& stream : streams_) {
         if (pause) {
             pauseStream(*stream);
