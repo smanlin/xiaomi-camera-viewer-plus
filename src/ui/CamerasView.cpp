@@ -272,6 +272,20 @@ void drawDiscoveredDevices(App& app) {
         } else {
             ImGui::TextColored(theme::kMuted, "%s", device.model.c_str());
         }
+        // The model is what Mi Home's plugins and issue reports go by, so a
+        // click copies it; the region tag after it is left out.
+        static std::string copiedDid;
+        static double copiedAt = -10.0;
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (ImGui::IsItemClicked()) {
+                ImGui::SetClipboardText(device.model.c_str());
+                copiedDid = device.did;
+                copiedAt = ImGui::GetTime();
+            }
+            const bool justCopied = copiedDid == device.did && ImGui::GetTime() - copiedAt < 1.5;
+            ImGui::SetTooltip("%s", justCopied ? i18n::tr("Copied") : i18n::tr("Click to copy"));
+        }
 
         ImGui::TableSetColumnIndex(2);
         ImGui::AlignTextToFramePadding();

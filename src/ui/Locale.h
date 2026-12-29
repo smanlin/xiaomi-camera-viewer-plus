@@ -216,6 +216,8 @@ inline const char* tr(const char* english) {
         {"Log", "記錄"},
         {"Copy selected", "複製選取的行"},
         {"Copy all", "全部複製"},
+        {"Copied", "已複製"},
+        {"Click to copy", "點一下複製"},
         {"Click a line to select it, Shift+click for a range, Ctrl+A for all, Ctrl+C to copy.", "點一行選取，Shift+點選取範圍，Ctrl+A 全選，Ctrl+C 複製。"},
         {"Low", "低"},
         {"Low space", "空間不足"},
