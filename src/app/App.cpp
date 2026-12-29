@@ -2087,16 +2087,41 @@ void App::moveCamera(size_t from, size_t to) {
     config_.save();
 }
 
-void App::startStreams() {
+void App::startStreams(bool keepHeld) {
     if (cameraDiagnostics_.busy()) {
         return;
     }
     // Rebuild the worker list from configuration so this doubles as the
     // "apply changes" path.
     stopStreams(true);
+
+    // Opening the card or a recording stops every camera, and coming back used
+    // to connect all of them, including a door lock the user had paused: a
+    // peephole on a battery, woken for nothing. Those tiles are carried over
+    // whole, worker and status included, so they come back exactly as left.
+    std::vector<std::unique_ptr<CameraStream>> held;
+    if (keepHeld) {
+        for (auto& stream : streams_) {
+            if (stream && isHeld(*stream)) {
+                held.push_back(std::move(stream));
+            }
+        }
+    }
     streams_.clear();
 
     for (const auto& camera : config_.cameras) {
+        const auto kept = std::find_if(held.begin(), held.end(), [&](const auto& stream) {
+            return stream && stream->config.did == camera.did &&
+                   stream->config.channel == camera.channel;
+        });
+        if (kept != held.end()) {
+            auto stream = std::move(*kept);
+            stream->config = camera;
+            attachGlobalRecorder(*stream);
+            streams_.push_back(std::move(stream));
+            continue;
+        }
+
         auto stream = std::make_unique<CameraStream>();
         stream->config = camera;
         stream->worker = std::make_unique<StreamWorker>();
@@ -2112,6 +2137,22 @@ void App::startStreams() {
     if (selected_ < 0 && !streams_.empty()) {
         selected_ = 0;
     }
+}
+
+bool App::isHeld(const CameraStream& stream) {
+    if (stream.paused || stream.poweredOff) {
+        return true;
+    }
+    if (!stream.worker || stream.worker->running()) {
+        return false;
+    }
+    // A battery camera that stopped by itself and waits for the user. One that
+    // is asleep or has its battery out retries on its own anyway, so starting
+    // it again is no different from its next retry.
+    const StreamWorker::Status status = stream.worker->status();
+    return status.state == StreamState::Standby &&
+           (status.standby == StandbyReason::SessionEnded ||
+            status.standby == StandbyReason::LowBattery);
 }
 
 void App::stopStreams(bool preserveGlobalRecording) {
@@ -2556,7 +2597,7 @@ void App::closePlayback(bool resumeLive) {
     const bool shouldResume = playbackSuspendedLive_;
     playbackSuspendedLive_ = false;
     if (resumeLive && signedIn_ && shouldResume) {
-        startStreams();
+        startStreams(true);
         screen_ = config_.cameras.empty() ? Screen::Cameras : Screen::Grid;
     } else if (resumeLive) {
         screen_ = signedIn_ ? (config_.cameras.empty() ? Screen::Cameras : Screen::Grid)
@@ -2569,6 +2610,10 @@ void App::closePlayback(bool resumeLive) {
 // and both have to hand it back; the screen itself is chosen by the caller,
 // which is why neither is asked to resume.
 void App::leavePlayerScreens() {
+    // Read before closing, which clears them. Testing for an empty stream list
+    // instead never fired: stopping keeps the tiles and only stops their
+    // workers, so leaving through the menu left every camera stopped.
+    const bool suspended = playbackSuspendedLive_ || sdSuspendedLive_;
     if (screen_ == Screen::Playback) {
         closePlayback(false);
     }
@@ -2577,8 +2622,8 @@ void App::leavePlayerScreens() {
     }
 
     // Whichever it was, the live grid was stopped to make room for it.
-    if (signedIn_ && streams_.empty() && !config_.cameras.empty()) {
-        startStreams();
+    if (suspended && signedIn_ && !config_.cameras.empty()) {
+        startStreams(true);
     }
 }
 
@@ -2633,7 +2678,7 @@ void App::closeSdPlayback(bool resumeLive) {
     sdSuspendedLive_ = false;
 
     if (resumeLive && signedIn_ && shouldResume) {
-        startStreams();
+        startStreams(true);
         screen_ = config_.cameras.empty() ? Screen::Cameras : Screen::Grid;
     } else if (resumeLive) {
         screen_ = signedIn_ ? (config_.cameras.empty() ? Screen::Cameras : Screen::Grid)

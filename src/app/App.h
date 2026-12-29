@@ -68,8 +68,9 @@ struct CameraStream {
     std::unique_ptr<MiotClient> miot;
 
     // Paused by the user: the worker is stopped and the tile keeps the last
-    // picture until played again. Not saved, so the next launch, or restarting
-    // all streams, plays every camera again.
+    // picture until played again. Kept across the card and recording screens,
+    // but not saved, so the next launch, or restarting all streams, plays every
+    // camera again.
     bool paused = false;
     // Paused because the camera reports being switched off, not by the user.
     // It plays again by itself once the camera reports being on.
@@ -195,8 +196,13 @@ public:
     void removeCamera(size_t index);
     void moveCamera(size_t from, size_t to);
 
-    void startStreams();
+    // `keepHeld` is for coming back from a player screen: a camera that was not
+    // streaming on purpose (paused, reported off, a battery camera waiting to be
+    // asked) keeps its tile as it was instead of being connected again.
+    void startStreams(bool keepHeld = false);
     void stopStreams(bool preserveGlobalRecording = false);
+    // Whether a tile is not streaming on purpose; see startStreams.
+    static bool isHeld(const CameraStream& stream);
     // `ignoreLowBattery` connects a camera on a nearly flat battery anyway.
     // Restarting a paused camera plays it again.
     void restartStream(CameraStream& stream, bool ignoreLowBattery = false);
