@@ -372,7 +372,7 @@ bool SdPlayer::reconnect() {
     } else {
         awaitingFirstFrame_.store(false, std::memory_order_release);
         playingFrom_.store(0, std::memory_order_release);
-        setState(SdState::Ready, usesFilePlayback() ? "Pick a clip" : "Live");
+        setState(SdState::Ready, "Pick a clip");
     }
     commandSignal_.notify_all();
     return true;
@@ -514,12 +514,15 @@ void SdPlayer::commandLoop() {
                 }
             }
             playingFrom_.store(0, std::memory_order_release);
+            // What follows is the live picture, which is not shown here, so the
+            // recording's last frame goes too rather than standing in for it.
+            invalidatePicture();
             {
                 std::scoped_lock lock(statusMutex_);
                 status_.position = 0;
                 status_.requested = 0;
             }
-            setState(SdState::Ready, usesFilePlayback() ? "Pick a clip" : "Live");
+            setState(SdState::Ready, "Pick a clip");
             continue;
         }
 
@@ -695,7 +698,7 @@ void SdPlayer::loadCatalogue() {
         status_.newest = newest;
     }
 
-    setState(SdState::Ready, usesFilePlayback() ? "Pick a clip" : "Live");
+    setState(SdState::Ready, "Pick a clip");
 
     // The event index is kept per local day. Newest first, since that is the
     // day the browser opens on.
@@ -850,6 +853,12 @@ void SdPlayer::onFrame(const uint8_t* data, const XmbFrame& meta, VideoDecoder& 
         // the texture until the recording actually starts.
         return;
     }
+    if (playingFrom_.load(std::memory_order_acquire) == 0) {
+        // Nothing is playing, so this is the camera's live picture, which the
+        // session carries only to stay open. The card screen shows recordings,
+        // and the live grid is where the live picture belongs.
+        return;
+    }
 
     if (resetDecoder) {
         // Live and recorded footage are different streams on the same socket.
@@ -994,6 +1003,10 @@ void SdPlayer::onDecodedFrame(const AVFrame* frame) {
 }
 
 void SdPlayer::serviceAudio(const uint8_t* data, const XmbFrame& meta) {
+    // The live sound is not played either, for the same reason as the picture.
+    if (playingFrom_.load(std::memory_order_acquire) == 0) {
+        return;
+    }
     AudioPlayer* speaker = speaker_.load(std::memory_order_acquire);
     if (speaker == nullptr) {
         // Closed here rather than in mute() so that the decoder is only ever

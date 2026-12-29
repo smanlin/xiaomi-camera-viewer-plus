@@ -257,7 +257,7 @@ const char* stateLabel(const SdPlayer::Status& status) {
     case SdState::Idle: return i18n::tr("Idle");
     case SdState::Connecting: return i18n::tr("Connecting");
     case SdState::Loading: return i18n::tr("Reading card");
-    case SdState::Ready: return status.filePlayback ? i18n::tr("Ready") : i18n::tr("Live");
+    case SdState::Ready: return i18n::tr("Ready");
     case SdState::Playing: return i18n::tr("Playing");
     case SdState::Paused: return i18n::tr("Paused");
     case SdState::Failed: return i18n::tr("Failed");
@@ -1313,6 +1313,10 @@ void drawPicture(App& app, float height) {
                 note = status.message.empty() ? i18n::tr("Fetching the recording") : status.message.c_str();
             } else if (status.filePlayback) {
                 note = i18n::tr("Pick a clip to play this lens");
+            } else if (status.state == SdState::Ready) {
+                // The session is up but nothing plays until a clip is picked;
+                // the camera's live picture is not shown on this screen.
+                note = i18n::tr("Pick a clip to play");
             }
             ui::centeredNote(note, area.x, area.y);
         } else {

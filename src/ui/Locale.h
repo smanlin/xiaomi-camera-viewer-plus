@@ -283,6 +283,7 @@ inline const char* tr(const char* english) {
         {"From 2.8x the camera uses its telephoto lens", "放大到 2.8 倍以上時，攝影機會改用望遠鏡頭"},
         {"Pet detection", "寵物偵測"},
         {"Pick a clip to play this lens", "選取影片片段開始播放"},
+        {"Pick a clip to play", "選取影片片段開始播放"},
         {"Play", "播放"},
         {"Playback", "歷史回放"},
         {"Playing", "播放中"},
