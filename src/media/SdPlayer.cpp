@@ -729,7 +729,7 @@ void SdPlayer::loadCatalogue() {
 
 void SdPlayer::loadEventDay(const std::string& day) {
     // A legacy v1 has no event index the bridge can read, and Mi Home reads the
-    // EC3's and EC6 Dual Pro's from the cloud; their alarm events come from the
+    // EC3's, EC6 Dual Pro's and CW700S's from the cloud; their alarm events come from the
     // cloud, which holds what the alarm uploaded.
     const Json answer =
         sdPlaybackQuirks(camera_.model).cloudEvents
