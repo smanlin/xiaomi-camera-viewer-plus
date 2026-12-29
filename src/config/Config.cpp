@@ -193,6 +193,10 @@ bool isMijiaV1(const std::string& model) {
     return model == "mijia.camera.v1";
 }
 
+bool isLockCamera(const std::string& model) {
+    return model == "loock.lock.fcl201";
+}
+
 bool supportsSdPlayback(const std::string& model) {
     return model.find("hlc8a") != std::string::npos ||
            model.find("500dh") != std::string::npos ||

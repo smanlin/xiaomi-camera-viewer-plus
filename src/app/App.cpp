@@ -2197,6 +2197,16 @@ void App::startStreams(bool keepHeld) {
     // "apply changes" path.
     stopStreams(true);
 
+    // Tiles that already exist, so that only a new one -- at launch, after
+    // signing in, or for a camera just added -- starts a door lock paused.
+    // Reconnecting all keeps a lock the user is watching connected.
+    std::vector<std::pair<std::string, std::string>> existing;
+    for (const auto& stream : streams_) {
+        if (stream) {
+            existing.emplace_back(stream->config.did, stream->config.channel);
+        }
+    }
+
     // Opening the card or a recording stops every camera, and coming back used
     // to connect all of them, including a door lock the user had paused: a
     // peephole on a battery, woken for nothing. Those tiles are carried over
@@ -2229,7 +2239,14 @@ void App::startStreams(bool keepHeld) {
         stream->worker = std::make_unique<StreamWorker>();
         stream->miot = std::make_unique<MiotClient>(accountForCamera(config_.account, camera), camera.did,
                                                 camera.model);
-        if (camera.enabled) {
+        const bool isNew = std::find(existing.begin(), existing.end(),
+                                     std::make_pair(camera.did, camera.channel)) == existing.end();
+        if (camera.enabled && isNew && isLockCamera(camera.model)) {
+            // The peephole runs on the lock's battery, and each session keeps it
+            // awake for minutes: it waits paused until the user plays it.
+            stream->paused = true;
+            XV_INFO("{}: paused at start, the lock runs on a battery", camera.label());
+        } else if (camera.enabled) {
             stream->worker->start(gpu_, camera, accountForCamera(config_.account, camera));
         }
         attachGlobalRecorder(*stream);

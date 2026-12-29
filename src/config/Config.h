@@ -107,6 +107,11 @@ struct CameraConfig {
 // over legacy TUTK and keeps its settings in miio properties (local build only).
 [[nodiscard]] bool isMijiaV1(const std::string& model);
 
+// Door locks with a peephole camera (loock.lock.fcl201), which runs on the
+// lock's battery. Their tiles start paused, so opening the app does not wake
+// the peephole and drain it (local build only).
+[[nodiscard]] bool isLockCamera(const std::string& model);
+
 // Models with a verified SD-card catalogue and playback path.
 [[nodiscard]] bool supportsSdPlayback(const std::string& model);
 
